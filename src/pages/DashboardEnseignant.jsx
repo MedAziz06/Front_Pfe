@@ -1,6 +1,80 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import { MessageSquare, X, Clock, CheckCircle, XCircle, Loader2, AlertCircle } from 'lucide-react';
+
+// ─── Modal Remarques Admin ────────────────────────────────────────────────────
+function RemarquesModal({ courseId, titreCours, onClose }) {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetch = async () => {
+      try {
+        const token = localStorage.getItem('token');
+        const res = await axios.get(`http://localhost:5000/api/courses/${courseId}/remarques`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        setData(res.data);
+      } catch (err) {
+        console.error('Erreur fetch remarques', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetch();
+  }, [courseId]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden">
+        <div className="bg-gradient-to-r from-amber-500 to-orange-500 px-6 py-4 flex items-center justify-between">
+          <div>
+            <p className="text-xs text-amber-100 font-semibold uppercase">Remarques de l'administrateur</p>
+            <h3 className="text-white font-bold truncate max-w-xs">{titreCours}</h3>
+          </div>
+          <button onClick={onClose} className="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center text-white transition">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="p-6">
+          {loading ? (
+            <div className="flex justify-center py-8"><Loader2 className="w-8 h-8 text-amber-500 animate-spin" /></div>
+          ) : data?.remarques?.length > 0 ? (
+            <div className="space-y-3 max-h-80 overflow-y-auto">
+              {data.remarques.map((r, i) => (
+                <div key={i} className="bg-amber-50 border-l-4 border-amber-400 rounded-r-xl p-4">
+                  <p className="text-sm text-gray-800 leading-relaxed">{r.texte}</p>
+                  <p className="text-xs text-gray-400 mt-2">
+                    {new Date(r.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                  </p>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="text-center py-8">
+              <MessageSquare className="w-10 h-10 text-gray-200 mx-auto mb-3" />
+              <p className="text-gray-400 font-medium">Aucune remarque pour ce cours.</p>
+              <p className="text-xs text-gray-400 mt-1">L'administrateur n'a pas encore ajouté de commentaire.</p>
+            </div>
+          )}
+          {data?.status && (
+            <div className={`mt-4 p-3 rounded-xl text-sm font-semibold text-center ${
+              data.status === 'approved' ? 'bg-green-50 text-green-700 border border-green-100'
+              : data.status === 'rejected' ? 'bg-red-50 text-red-700 border border-red-100'
+              : 'bg-amber-50 text-amber-700 border border-amber-100'
+            }`}>
+              Statut actuel : {data.status === 'approved' ? '✅ Approuvé' : data.status === 'rejected' ? '❌ Refusé' : '⏳ En attente'}
+            </div>
+          )}
+        </div>
+        <div className="px-6 pb-5 flex justify-end">
+          <button onClick={onClose} className="px-5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold rounded-xl text-sm transition">Fermer</button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function DashboardEnseignant() {
   const navigate = useNavigate();
@@ -11,6 +85,7 @@ export default function DashboardEnseignant() {
   const [stats, setStats] = useState(null);
   const [statsLoading, setStatsLoading] = useState(false);
   const [statsError, setStatsError] = useState(null);
+  const [remarquesModal, setRemarquesModal] = useState(null); // { courseId, titre }
 
   const handleDelete = async (courseId) => {
     const confirmed = window.confirm(
@@ -118,9 +193,16 @@ export default function DashboardEnseignant() {
   };
 
   return (
-    // J'ai retiré la balise <header> de ton code original car tu as déjà 
-    // un composant <Header /> global dans ton fichier App.jsx !
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
+
+      {/* Modal Remarques */}
+      {remarquesModal && (
+        <RemarquesModal
+          courseId={remarquesModal.courseId}
+          titreCours={remarquesModal.titre}
+          onClose={() => setRemarquesModal(null)}
+        />
+      )}
       
       {/* En-tête de la page */}
       <div className="flex items-center justify-between mb-6">
@@ -186,121 +268,97 @@ export default function DashboardEnseignant() {
               !error &&
               Array.isArray(courses) &&
               courses.map((course) => {
-                const isPublished = course.status === 'publié';
-                const badgeClasses = isPublished
-                  ? 'bg-green-100 text-green-700'
-                  : 'bg-yellow-100 text-yellow-700';
+                const status = course.status;
+                const isPending = status === 'pending';
+                const isRejected = status === 'rejected';
+                const isApproved = status === 'approved' || status === 'publié';
+                const badgeClasses = isApproved
+                  ? 'bg-green-100 text-green-700 border border-green-200'
+                  : isPending
+                  ? 'bg-amber-100 text-amber-700 border border-amber-200'
+                  : isRejected
+                  ? 'bg-red-100 text-red-700 border border-red-200'
+                  : 'bg-gray-100 text-gray-600 border border-gray-200';
+                const badgeLabel = isApproved ? '✅ Publié' : isPending ? '⏳ En attente de validation' : isRejected ? '❌ Refusé' : 'Brouillon';
+                const BadgeIcon = isApproved ? CheckCircle : isPending ? Clock : isRejected ? XCircle : AlertCircle;
 
                 return (
                   <div
                     key={course._id}
-                    className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition"
+                    className={`border rounded-xl p-4 hover:shadow-md transition cursor-pointer ${
+                      isPending ? 'border-amber-200 bg-amber-50/30' :
+                      isRejected ? 'border-red-200 bg-red-50/20' :
+                      'border-gray-200 bg-white'
+                    }`}
                     onClick={() => navigate(`/creercours/${course._id}`)}
                   >
-                    <div className="flex items-center justify-between">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-3 mb-2">
-                          <h4 className="font-semibold text-gray-900">
-                            {course.titre}
-                          </h4>
-                          <span
-                            className={`px-2 py-1 rounded-full text-xs font-semibold ${badgeClasses}`}
-                          >
-                            {isPublished ? 'Publié' : 'Brouillon'}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-3 mb-2 flex-wrap">
+                          <h4 className="font-semibold text-gray-900 truncate">{course.titre}</h4>
+                          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold ${badgeClasses}`}>
+                            <BadgeIcon className="w-3 h-3" />
+                            {badgeLabel}
                           </span>
                         </div>
                         <div className="flex items-center gap-4 text-sm text-gray-600">
-                          <span>
-                            {formatStudentCount(
-                              Array.isArray(course.participants)
-                                ? course.participants.length
-                                : course.nbEtudiants,
-                            )}
-                          </span>
-                          <span
-                            className={
-                              (course.averageProgress || 0) > 50
-                                ? 'text-emerald-600'
-                                : undefined
-                            }
-                          >
+                          <span>{formatStudentCount(Array.isArray(course.participants) ? course.participants.length : course.nbEtudiants)}</span>
+                          <span className={(course.averageProgress || 0) > 50 ? 'text-emerald-600' : undefined}>
                             Progression: {course.averageProgress || 0}%
                           </span>
                         </div>
+                        {isRejected && (
+                          <p className="text-xs text-red-600 mt-2 font-medium">
+                            ⚠️ Ce cours a été refusé. Consultez les remarques de l'admin puis soumettez à nouveau.
+                          </p>
+                        )}
+                        {isPending && (
+                          <p className="text-xs text-amber-600 mt-2 font-medium">
+                            ⏳ En attente de validation par l'administrateur.
+                          </p>
+                        )}
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-shrink-0 flex-wrap justify-end">
+                        {(isPending || isRejected || isApproved) && (() => {
+                          const unreadRemarquesCount = Array.isArray(course.remarques) ? course.remarques.filter(r => !r.lu).length : 0;
+                          return (
+                            <button
+                              type="button"
+                              onClick={(e) => { 
+                                e.stopPropagation(); 
+                                setRemarquesModal({ courseId: course._id, titre: course.titre }); 
+                                // Marquer localement comme lu
+                                setCourses(prev => prev.map(c => 
+                                  c._id === course._id && c.remarques 
+                                    ? { ...c, remarques: c.remarques.map(r => ({ ...r, lu: true })) } 
+                                    : c
+                                ));
+                              }}
+                              className="relative px-3 py-2 border border-amber-200 text-amber-700 bg-amber-50 rounded-lg hover:bg-amber-100 transition text-xs font-semibold flex items-center gap-1.5"
+                            >
+                              <MessageSquare className="w-3.5 h-3.5" />
+                              Voir remarques
+                              {unreadRemarquesCount > 0 && (
+                                <span className="absolute -top-1.5 -right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[9px] font-bold text-white shadow-sm ring-2 ring-white">
+                                  {unreadRemarquesCount}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })()}
                         <button
                           type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDelete(course._id);
-                          }}
+                          onClick={(e) => { e.stopPropagation(); handleDelete(course._id); }}
                           className="px-4 py-2 border border-red-200 text-red-600 rounded-lg hover:bg-red-50 transition text-sm font-semibold flex items-center gap-2"
                         >
-                          <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            width="24"
-                            height="24"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            className="w-4 h-4"
-                          >
-                            <path d="M3 6h18"></path>
-                            <path d="M8 6V4h8v2"></path>
-                            <path d="M19 6l-1 14H6L5 6"></path>
-                            <path d="M10 11v6"></path>
-                            <path d="M14 11v6"></path>
-                          </svg>
                           Supprimer
                         </button>
                         <button
                           type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            navigate(`/modifier-cours/${course._id}`);
-                          }}
+                          onClick={(e) => { e.stopPropagation(); navigate(`/creercours/${course._id}`); }}
                           className="px-4 py-2 border border-gray-200 rounded-lg hover:bg-gray-50 transition text-sm font-semibold flex items-center gap-2"
                         >
-                          <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            width="24"
-                            height="24"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            className="w-4 h-4"
-                          >
-                            <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-                            <path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"></path>
-                          </svg>
                           Modifier
-                        </button>
-                        <button className="px-4 py-2 border border-gray-200 rounded-lg hover:bg-gray-50 transition text-sm font-semibold flex items-center gap-2">
-                          <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            width="24"
-                            height="24"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            className="w-4 h-4"
-                          >
-                            <path d="M3 3v16a2 2 0 0 0 2 2h16"></path>
-                            <path d="M18 17V9"></path>
-                            <path d="M13 17V5"></path>
-                            <path d="M8 17v-3"></path>
-                          </svg>
-                          Statistiques
                         </button>
                       </div>
                     </div>

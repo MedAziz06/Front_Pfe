@@ -34,9 +34,14 @@ export default function AdminDashboard() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   // ─────────────────────────────────────────────
-  // ETATS (simulant les reducers ou données requêtées)
+  // ETATS
   // ─────────────────────────────────────────────
   const [stats, setStats] = useState(STATS);
+  const [overviewStats, setOverviewStats] = useState(null);
+  const [overviewLoading, setOverviewLoading] = useState(true);
+  // null = global, 0..11 = mois
+  const [selectedMonth, setSelectedMonth] = useState(null);
+
   const [courses, setCourses] = useState([]);
   const [isLoadingCourses, setIsLoadingCourses] = useState(true);
   const [coursesError, setCoursesError] = useState(null);
@@ -48,6 +53,27 @@ export default function AdminDashboard() {
   const [quizzes, setQuizzes] = useState(QUIZ_DATA);
   const [certificates, setCertificates] = useState(CERTIFICATES);
   const [modulesSample] = useState(MODULES_SAMPLE);
+
+  // ── Fetch Statistiques Tableau de Bord ──
+  useEffect(() => {
+    const fetchOverviewStats = async () => {
+      try {
+        const token = localStorage.getItem('token');
+        setOverviewLoading(true);
+        const params = selectedMonth !== null ? { month: selectedMonth } : {};
+        const { data } = await axios.get('/api/admin/overview-stats', {
+          headers: { Authorization: `Bearer ${token}` },
+          params,
+        });
+        setOverviewStats(data);
+      } catch (err) {
+        console.error('Erreur overview stats', err);
+      } finally {
+        setOverviewLoading(false);
+      }
+    };
+    fetchOverviewStats();
+  }, [selectedMonth]);
 
   // Hook pour charger les données réelles de l'API
   useEffect(() => {
@@ -125,11 +151,27 @@ export default function AdminDashboard() {
       await axios.patch(`/api/admin/courses/${id}/status`, { status }, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      // Maj optimiste
       setCourses(prev => prev.map(c => c.id === id ? { ...c, statut: status } : c));
     } catch (err) {
       console.error("Erreur mise à jour statut cours", err);
       alert(err.response?.data?.message || "Erreur de mise à jour");
+    }
+  };
+
+  const handleAddRemarque = async (courseId, texte) => {
+    try {
+      const token = localStorage.getItem('token');
+      const { data } = await axios.post(`/api/admin/courses/${courseId}/remarque`, { texte }, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      // Mettre à jour les remarques localement
+      setCourses(prev => prev.map(c =>
+        c.id === courseId ? { ...c, remarques: data.remarques } : c
+      ));
+      return data;
+    } catch (err) {
+      console.error('Erreur addRemarque', err);
+      throw err;
     }
   };
 
@@ -176,8 +218,11 @@ export default function AdminDashboard() {
     switch (activeTab) {
       case 'dashboard':
         return (
-          <AdminOverview 
-            stats={stats} 
+          <AdminOverview
+            overviewStats={overviewStats}
+            overviewLoading={overviewLoading}
+            selectedMonth={selectedMonth}
+            onMonthChange={setSelectedMonth}
             topCourses={[...courses].sort((a, b) => b.etudiants - a.etudiants).slice(0, 4)}
             recentStudents={students.slice(0, 5)}
             pendingTeachers={pendingTeachers}
@@ -192,6 +237,7 @@ export default function AdminDashboard() {
             onUpdateCourse={handleUpdateCourse}
             onDeleteCourse={handleDeleteCourse}
             onUpdateStatus={handleUpdateCourseStatus}
+            onAddRemarque={handleAddRemarque}
             isLoading={isLoadingCourses}
             error={coursesError}
           />
@@ -269,16 +315,25 @@ export default function AdminDashboard() {
         <nav className="flex-1 overflow-y-auto px-3 py-4">
           <p className="px-3 text-[10px] uppercase tracking-widest text-gray-400 font-semibold mb-2">Gestion</p>
           <div className="space-y-0.5">
-            {NAV_ITEMS.map(({ key, label, icon: Icon }) => (
-              <button
-                key={key}
-                onClick={() => { setActiveTab(key); setSidebarOpen(false); }}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition ${activeTab === key ? 'bg-emerald-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-50'}`}
-              >
-                <Icon className="w-4 h-4 flex-shrink-0" />
-                <span>{label}</span>
-              </button>
-            ))}
+          {NAV_ITEMS.map(({ key, label, icon: Icon }) => {
+              const isPending = key === 'cours' && courses.filter(c => c.statut === 'pending').length > 0;
+              const pendingCount = courses.filter(c => c.statut === 'pending').length;
+              return (
+                <button
+                  key={key}
+                  onClick={() => { setActiveTab(key); setSidebarOpen(false); }}
+                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition ${activeTab === key ? 'bg-emerald-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-50'}`}
+                >
+                  <Icon className="w-4 h-4 flex-shrink-0" />
+                  <span className="flex-1 text-left">{label}</span>
+                  {isPending && (
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${activeTab === key ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-700'}`}>
+                      {pendingCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </nav>
 

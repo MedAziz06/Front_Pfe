@@ -17,6 +17,7 @@ const HeaderEtudiant = () => {
     { to: '/catalogue', label: 'Catalogue' },
     { to: '/mes-certificats', label: 'Mes certificats' },
     { to: '/progression', label: 'Progression' },
+    { to: '/correction-tajwid', label: 'Tajwid' },
   ];
 
   const isActive = (path) => location.pathname === path;

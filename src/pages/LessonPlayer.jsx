@@ -15,6 +15,10 @@ const LessonPlayer = () => {
   const location = useLocation();
   const initialVideoIndex = location.state?.videoIndex || 0;
 
+  // Récupérer l'utilisateur pour vérifier s'il est Admin
+  const user = JSON.parse(localStorage.getItem('user') || '{}');
+  const isAdmin = user.role === 'Admin';
+
   // ── États principaux ─────────────────────────────────────────────────────
   const [lesson, setLesson] = useState(null);
   const [activeVideoUrl, setActiveVideoUrl] = useState('');
@@ -55,11 +59,11 @@ const LessonPlayer = () => {
   // ── Charger la progression de la leçon depuis la DB ──────────────────────
   // Récupère watchedVideos, lessonComplete ET le lastTime pour reprendre la vidéo
   const fetchLessonProgress = useCallback(async () => {
-    if (!lessonId || !courseId) return;
+    if (!lessonId || !courseId || isAdmin) return;
     try {
       const token = localStorage.getItem('token');
       const res = await axios.get(
-        `${API}/api/enrollments/lesson-progress/${lessonId}?coursId=${courseId}`,
+        `${API}/api/progress/lesson-progress/${lessonId}?coursId=${courseId}`,
         { headers: { Authorization: `Bearer ${token}` } }
       );
       const { watchedVideos: wv, lessonComplete: lc, percentage: pct, lastTime: lt } = res.data;
@@ -112,6 +116,7 @@ const LessonPlayer = () => {
   // ── Heartbeat : sauvegarde % + $inc additionalTime toutes les 30s ────────
   // CRITIQUE : on utilise $inc côté serveur → jamais de remplacement du temps
   const saveVideoProgress = useCallback(async (forcedTime = null) => {
+    if (isAdmin) return; // L'admin ne sauvegarde pas de progression
     const duration = durationRef.current;
     const current  = currentTimeRef.current;
     if (!duration || duration === 0) return;
@@ -200,18 +205,23 @@ const LessonPlayer = () => {
 
   // ── Appel API : marquer une vidéo comme vue ───────────────────────────────
   const markVideoAsWatched = useCallback(async (video) => {
+    if (isAdmin) return null; // L'admin ne marque pas de progression
     const videoId = getVideoId(video);
     if (!videoId || !courseId || !lessonId) return null;
     if (watchedVideos.has(videoId.toString())) return null; // déjà vue
 
     try {
       const token = localStorage.getItem('token');
-      const res = await axios.post(
-        `${API}/api/enrollments/video-vue`,
-        { coursId: courseId, lessonId, videoId: videoId.toString() },
+      const res = await axios.patch(
+        `${API}/api/progress/update-progress`,
+        { courseId, lessonId, videoId: videoId.toString() },
         { headers: { Authorization: `Bearer ${token}` } }
       );
-      return res.data; // { watchedVideos, lessonComplete, progression }
+      return {
+        watchedVideos: res.data.lessonProgress?.watchedVideos || [],
+        lessonComplete: res.data.lessonProgress?.completee,
+        progression: res.data.progression
+      };
     } catch (err) {
       console.error('Erreur markVideoAsWatched:', err.response?.data || err.message);
       return null;
@@ -320,8 +330,15 @@ const LessonPlayer = () => {
             Safoua Academy
           </h1>
 
+          {/* Badge Mode Admin */}
+          {isAdmin && (
+            <span className="ml-auto flex items-center gap-2 bg-purple-100 text-purple-700 text-sm font-bold px-3 py-1.5 rounded-full border border-purple-200">
+              👁️ Mode prévisualisation (Admin)
+            </span>
+          )}
+
           {/* Badge leçon complétée */}
-          {lessonComplete && (
+          {lessonComplete && !isAdmin && (
             <span className="ml-auto flex items-center gap-2 bg-emerald-100 text-emerald-700 text-sm font-bold px-3 py-1.5 rounded-full border border-emerald-200">
               <Award className="w-4 h-4" /> Leçon complétée ✓
             </span>
@@ -348,16 +365,17 @@ const LessonPlayer = () => {
                 {/* Quiz Player */}
                 {showQuiz ? (
                   <div className="w-full h-full bg-gray-50 overflow-y-auto">
-                    <QuizPlayer
-                      quizData={lesson.quiz}
-                      courseId={courseId}
-                      lessonId={lessonId}
-                      onQuizComplete={(score, isSuccess) => {
-                        if (isSuccess) {
-                          setProgressSaved(true);
-                        }
-                      }}
-                    />
+                      <QuizPlayer
+                        quizData={lesson.quiz}
+                        courseId={courseId}
+                        lessonId={lessonId}
+                        isAdmin={isAdmin}
+                        onQuizComplete={(score, isSuccess) => {
+                          if (isSuccess && !isAdmin) {
+                            setProgressSaved(true);
+                          }
+                        }}
+                      />
                   </div>
 
                 /* Panel "Leçon terminée" sans quiz */
@@ -447,22 +465,24 @@ const LessonPlayer = () => {
                 )}
               </h3>
 
-              {/* ── Barre de progression ──────────────────────────────── */}
-              <div className="mb-4">
-                <div className="flex justify-between items-center mb-1.5">
-                  <span className="text-xs font-semibold text-gray-500">Progression</span>
-                  <span className="text-xs font-bold text-emerald-600">
-                    {watchedCount}/{totalVideos} vidéo{totalVideos > 1 ? 's' : ''} vue{watchedCount > 1 ? 's' : ''}
-                  </span>
+              {/* ── Barre de progression (masquée pour admin) ──────────────────────────────── */}
+              {!isAdmin && (
+                <div className="mb-4">
+                  <div className="flex justify-between items-center mb-1.5">
+                    <span className="text-xs font-semibold text-gray-500">Progression</span>
+                    <span className="text-xs font-bold text-emerald-600">
+                      {watchedCount}/{totalVideos} vidéo{totalVideos > 1 ? 's' : ''} vue{watchedCount > 1 ? 's' : ''}
+                    </span>
+                  </div>
+                  <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
+                    <div
+                      className="bg-gradient-to-r from-emerald-500 to-teal-400 h-2 rounded-full transition-all duration-500"
+                      style={{ width: `${progressPct}%` }}
+                    />
+                  </div>
+                  <p className="text-right text-xs text-gray-400 mt-1">{progressPct}%</p>
                 </div>
-                <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
-                  <div
-                    className="bg-gradient-to-r from-emerald-500 to-teal-400 h-2 rounded-full transition-all duration-500"
-                    style={{ width: `${progressPct}%` }}
-                  />
-                </div>
-                <p className="text-right text-xs text-gray-400 mt-1">{progressPct}%</p>
-              </div>
+              )}
 
               {/* ── Liste des vidéos ──────────────────────────────────── */}
               <div className="space-y-2">
@@ -480,18 +500,20 @@ const LessonPlayer = () => {
                           : 'bg-white border-gray-100 hover:bg-gray-50'
                       }`}
                     >
-                      {/* Checkbox */}
-                      <button
-                        title={isWatched ? 'Vidéo vue' : 'Marquer comme vue'}
-                        onClick={(e) => handleCheckboxClick(e, video, index)}
-                        className={`w-6 h-6 rounded-full border-2 flex-shrink-0 flex items-center justify-center transition-all ${
-                          isWatched
-                            ? 'bg-emerald-500 border-emerald-500 shadow-sm shadow-emerald-200'
-                            : 'border-gray-300 hover:border-emerald-400 bg-white'
-                        }`}
-                      >
-                        {isWatched && <CheckCircle className="w-4 h-4 text-white" strokeWidth={3} />}
-                      </button>
+                      {/* Checkbox (masquée pour l'admin) */}
+                      {!isAdmin && (
+                        <button
+                          title={isWatched ? 'Vidéo vue' : 'Marquer comme vue'}
+                          onClick={(e) => handleCheckboxClick(e, video, index)}
+                          className={`w-6 h-6 rounded-full border-2 flex-shrink-0 flex items-center justify-center transition-all ${
+                            isWatched
+                              ? 'bg-emerald-500 border-emerald-500 shadow-sm shadow-emerald-200'
+                              : 'border-gray-300 hover:border-emerald-400 bg-white'
+                          }`}
+                        >
+                          {isWatched && <CheckCircle className="w-4 h-4 text-white" strokeWidth={3} />}
+                        </button>
+                      )}
 
                       {/* Bouton lecture */}
                       <button

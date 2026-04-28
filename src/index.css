@@ -1,3 +1,15 @@
+@import url('https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&display=swap');
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+/* ألوان التجويد */
+.t-madd { color: #ef4444 !important; font-weight: bold; }      /* أحمر - مد */
+.t-ghunnah { color: #16a34a !important; font-weight: bold; }   /* أخضر - غنة */
+.t-qalqalah { color: #2563eb !important; font-weight: bold; }  /* أزرق - قلقلة */
+.t-idgham { color: #9ca3af !important; }                     /* رمادي - إدغام/إخفاء */
+/* تحسين عرض الخط العربي */
+.font-arabic {
+  font-family: 'Amiri', serif;
+  direction: rtl;
+  line-height: 2.5;
+}

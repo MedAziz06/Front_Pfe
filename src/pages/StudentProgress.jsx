@@ -32,7 +32,18 @@ const StudentProgress = () => {
         console.log("Données reçues du backend:", data);
 
         setStatsGlobale(data.statsGlobale || {});
-        setCoursesProgress(Array.isArray(data.coursesProgress) ? data.coursesProgress : (Array.isArray(data) ? data : []));
+        
+        // ── DÉDUPLICATION FRONTEND (Sécurité) ──
+        const rawCourses = Array.isArray(data.coursesProgress) ? data.coursesProgress : (Array.isArray(data) ? data : []);
+        const seenCourses = new Map();
+        rawCourses.forEach(c => {
+            const cId = c.id || c._id || c.cours_id;
+            if (cId && !seenCourses.has(cId)) {
+                seenCourses.set(cId, c);
+            }
+        });
+        setCoursesProgress(Array.from(seenCourses.values()));
+        
         setGlobalQuizResults(Array.isArray(data.quizResults) ? data.quizResults : []);
 
       } catch (err) {
@@ -119,7 +130,7 @@ const StudentProgress = () => {
                     <BookOpen size={16} className="text-emerald-600" />
                     <p className="text-sm text-gray-600">Leçons</p>
                   </div>
-                  <p className="text-2xl font-bold text-emerald-700">{statsGlobale?.leconsCompletees || 0}</p>
+                  <p className="text-2xl font-bold text-emerald-700">{statsGlobale?.leconsCompletees || 0} / {statsGlobale?.leconsTotales || 0}</p>
                 </div>
                 <div className="bg-emerald-50 p-4 rounded-xl border border-emerald-100">
                   <div className="flex items-center gap-2 mb-1">

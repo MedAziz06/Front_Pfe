@@ -18,7 +18,7 @@ import ResetPassword from './pages/ResetPassword';
 import StudentProgress from './pages/StudentProgress';
 import MesCertificats from './pages/Mescertificats';
 import Profile from './components/Profile';
-
+import TajweedCorrection from './pages/TajweedCorrection';
 // ─── Utilitaire : décodage du rôle depuis le JWT ───────────────────────────
 function getRoleFromToken() {
   try {
@@ -73,7 +73,7 @@ function AppLayout() {
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password/:token" element={<ResetPassword />} />
           <Route path="/course/:id" element={<CourseDetails />} />
-
+          <Route path="/correction-tajwid" element={<TajweedCorrection />} />
           {/* --- Routes Protégées (Espace Étudiant) --- */}
           <Route
             path="/catalogue"

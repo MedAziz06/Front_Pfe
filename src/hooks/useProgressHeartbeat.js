@@ -126,7 +126,7 @@ export function useProgressHeartbeat(courseId, lessonId, intervalMs = 30_000) {
       try {
         const token = localStorage.getItem('token');
         const res = await axios.get(
-          `${API}/api/enrollments/lesson-progress/${lessonId}?coursId=${courseId}`,
+          `${API}/api/progress/lesson-progress/${lessonId}?coursId=${courseId}`,
           { headers: { Authorization: `Bearer ${token}` } }
         );
         const { percentage: pct, lastTime: lt } = res.data;

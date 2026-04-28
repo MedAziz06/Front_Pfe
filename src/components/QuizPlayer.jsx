@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import axios from 'axios';
 import { CheckCircle, XCircle, ArrowRight, Trophy, RotateCcw } from 'lucide-react';
 
-const QuizPlayer = ({ quizData, courseId, lessonId, onQuizComplete }) => {
+const QuizPlayer = ({ quizData, courseId, lessonId, onQuizComplete, isAdmin = false }) => {
   // Données de test (à remplacer par les props de MongoDB plus tard)
   const defaultQuiz = {
     titre: "Test de validation : Les Bases",
@@ -82,7 +82,7 @@ const QuizPlayer = ({ quizData, courseId, lessonId, onQuizComplete }) => {
       try {
         const token = localStorage.getItem('token');
 
-        if (courseId && lessonId) {
+        if (courseId && lessonId && !isAdmin) {
           // ✅ 1. Mise à jour progression leçon (route existante)
           await axios.patch(
             'http://localhost:5000/api/progress/update',
@@ -92,7 +92,7 @@ const QuizPlayer = ({ quizData, courseId, lessonId, onQuizComplete }) => {
 
           // ✅ 2. Persistance du résultat quiz dans l'enrollment (nouvelle route)
           await axios.post(
-            'http://localhost:5000/api/enrollments/save-quiz-result',
+            'http://localhost:5000/api/progress/save-quiz-result',
             {
               coursId: courseId,
               lessonId,
@@ -104,8 +104,10 @@ const QuizPlayer = ({ quizData, courseId, lessonId, onQuizComplete }) => {
           );
 
           console.log('✅ Score quiz sauvegardé :', score, '/', totalQuestions, '(', percentageScore, '%)');
-        } else {
+        } else if (!isAdmin) {
           console.warn('⚠️ courseId ou lessonId manquant, progression non sauvegardée.');
+        } else {
+          console.log('ℹ️ Mode Admin : Score du quiz ignoré (non sauvegardé).');
         }
 
         // Notifier le composant parent (LessonPlayer)
