@@ -6,7 +6,9 @@ import { Trash2, GripVertical, CheckCircle2, AlertCircle, Clock, Eye, EyeOff, Sa
 import { DndContext, closestCenter } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy, useSortable, arrayMove } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-
+import FlashcardPlayer from '../components/FlashcardPlayer';
+import { Sparkles, Pencil, Check } from 'lucide-react';
+import { apiPath, assetUrl, stripApiBase } from '../services/api';
 /* ─────────────────────────────────────────────
    STEPPER
 ───────────────────────────────────────────── */
@@ -345,16 +347,117 @@ export default function CreerCours() {
   const [lastSaved, setLastSaved] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
   const [reviewMode, setReviewMode] = useState(false);
+// ── Flashcards par leçon ──
+const [flashcardsMap, setFlashcardsMap]         = useState({}); // { leconId: { cartes: [] } }
+const [flashEditMap, setFlashEditMap]           = useState({}); // { leconId: bool }
+const [flashLoadingMap, setFlashLoadingMap]     = useState({}); // { leconId: bool }
+const [flashSavingMap, setFlashSavingMap]       = useState({}); // { leconId: bool }
+const [flashPreviewMap, setFlashPreviewMap]     = useState({}); // { leconId: bool }
+const [flashCreatingMap, setFlashCreatingMap]   = useState({}); // { leconId: bool } – création manuelle
 
+const generateFlashcards = async (leconId) => {
+  // leconId doit être un vrai _id MongoDB (mode édition seulement)
+  if (!leconId || typeof leconId !== 'string' || leconId.length !== 24) {
+    toast.error('Sauvegardez le cours d\'abord pour générer des flashcards.');
+    return;
+  }
+  setFlashLoadingMap(prev => ({ ...prev, [leconId]: true }));
+  try {
+    const token = localStorage.getItem('token');
+    const res = await axios.post(
+      apiPath(`/ai/flashcards/generate/${leconId}`),
+      { nombreCartes: 8 },
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    setFlashcardsMap(prev => ({ ...prev, [leconId]: res.data.flashcard }));
+    toast.success(`✅ ${res.data.flashcard.cartes.length} flashcards générées !`);
+  } catch (err) {
+    const msg = err?.response?.data?.message || 'Erreur génération';
+    toast.error(msg);
+  } finally {
+    setFlashLoadingMap(prev => ({ ...prev, [leconId]: false }));
+  }
+};
+
+const saveFlashcards = async (leconId) => {
+  const data = flashcardsMap[leconId];
+  if (!data?.cartes?.length) return;
+  setFlashSavingMap(prev => ({ ...prev, [leconId]: true }));
+  try {
+    const token = localStorage.getItem('token');
+    const res = await axios.put(
+      apiPath(`/ai/flashcards/update/${leconId}`),
+      { cartes: data.cartes },
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    setFlashcardsMap(prev => ({ ...prev, [leconId]: res.data.flashcard }));
+    setFlashEditMap(prev => ({ ...prev, [leconId]: false }));
+    toast.success('Flashcards sauvegardées !');
+  } catch (err) {
+    toast.error('Erreur sauvegarde flashcards');
+  } finally {
+    setFlashSavingMap(prev => ({ ...prev, [leconId]: false }));
+  }
+};
+
+const updateCarte = (leconId, carteIndex, field, value) => {
+  setFlashcardsMap(prev => {
+    const fc = prev[leconId];
+    if (!fc) return prev;
+    const cartes = fc.cartes.map((c, i) =>
+      i === carteIndex ? { ...c, [field]: value } : c
+    );
+    return { ...prev, [leconId]: { ...fc, cartes } };
+  });
+};
+
+const addCarte = (leconId) => {
+  setFlashcardsMap(prev => {
+    const fc = prev[leconId] || { cartes: [] };
+    return {
+      ...prev,
+      [leconId]: {
+        ...fc,
+        cartes: [...fc.cartes, { question: '', reponse: '', ordre: fc.cartes.length }]
+      }
+    };
+  });
+};
+
+const deleteCarte = (leconId, carteIndex) => {
+  setFlashcardsMap(prev => {
+    const fc = prev[leconId];
+    if (!fc) return prev;
+    return {
+      ...prev,
+      [leconId]: { ...fc, cartes: fc.cartes.filter((_, i) => i !== carteIndex) }
+    };
+  });
+};
   const [cours, setCours] = useState({
     titre: '',
     description: '',
     niveau: 'Débutant',
     categorie: '',
+    langue: 'Français',
     prix: '',
     objectifs: [],
     prerequis: [],
   });
+
+  const [categoriesList, setCategoriesList] = useState([]);
+
+  useEffect(() => {
+    const fetchCategories = async () => {
+      try {
+        const res = await axios.get(apiPath('/categories'));
+        setCategoriesList(res.data);
+      } catch (err) {
+        console.error("Erreur lors de la récupération des catégories:", err);
+      }
+    };
+    fetchCategories();
+  }, []);
 
   const [imageCours, setImageCours] = useState(null);
   const [imagePreview, setImagePreview] = useState(null);
@@ -406,7 +509,7 @@ export default function CreerCours() {
       try {
         const safeId = id.replace(/[^a-fA-F0-9]/g, '');
         const token = (localStorage.getItem('token') || '').trim();
-        const res = await axios.get(`http://localhost:5000/api/courses/teacher/${safeId}`, {
+        const res = await axios.get(apiPath(`/courses/teacher/${safeId}`), {
           headers: { Authorization: token ? `Bearer ${token}` : '', Accept: 'application/json' },
         });
         const data = res.data;
@@ -421,7 +524,7 @@ export default function CreerCours() {
           prerequis: course.prerequis || [],
         });
         if (course.imageCours) {
-          setImagePreview(course.imageCours.startsWith('http') ? course.imageCours : `http://localhost:5000/${course.imageCours}`);
+          setImagePreview(assetUrl(course.imageCours));
         }
         const leconsFromApi = Array.isArray(data.lecons) ? data.lecons : [];
         if (leconsFromApi.length) {
@@ -429,12 +532,12 @@ export default function CreerCours() {
             id: l._id || Date.now(),
             titre: l.titre || '',
             videos: Array.isArray(l.videos) ? l.videos.map((v, idx) => {
-              if (typeof v === 'string') return { id: Date.now() + idx, url: v.startsWith('http') ? v : `http://localhost:5000/${v}`, file: null, titre: `Vidéo ${idx + 1}`, duree: '' };
-              if (typeof v === 'object' && v !== null) return { id: v.id || Date.now() + idx, url: v.url && !v.url.startsWith('http') ? `http://localhost:5000/${v.url}` : v.url, file: null, titre: v.titre || `Vidéo ${idx + 1}`, duree: v.duree || '' };
+              if (typeof v === 'string') return { id: Date.now() + idx, url: assetUrl(v), file: null, titre: `Vidéo ${idx + 1}`, duree: '' };
+              if (typeof v === 'object' && v !== null) return { id: v.id || Date.now() + idx, url: assetUrl(v.url), file: null, titre: v.titre || `Vidéo ${idx + 1}`, duree: v.duree || '' };
               return null;
             }).filter(Boolean) : [],
-            pdf: l.pdfPath ? (l.pdfPath.startsWith('http') ? l.pdfPath : `http://localhost:5000/${l.pdfPath}`) : null,
-            audio: l.audioPath ? (l.audioPath.startsWith('http') ? l.audioPath : `http://localhost:5000/${l.audioPath}`) : null,
+            pdf: l.pdfPath ? assetUrl(l.pdfPath) : null,
+            audio: l.audioPath ? assetUrl(l.audioPath) : null,
             collapsed: false,
             hasQuiz: !!l.hasQuiz,
             quiz: l.quiz ? {
@@ -455,6 +558,40 @@ export default function CreerCours() {
     };
     fetchCourse();
   }, [id, isEditMode]);
+
+  /* ── Charger les flashcards existantes en mode édition ── */
+  useEffect(() => {
+    if (!isEditMode) return;
+    // On attend que les leçons soient chargées avec de vrais _id MongoDB
+    const leconIds = lecons
+      .map(l => l.id)
+      .filter(lid => typeof lid === 'string' && /^[a-fA-F0-9]{24}$/.test(lid));
+    if (leconIds.length === 0) return;
+
+    const token = localStorage.getItem('token');
+    const fetchAll = async () => {
+      const results = await Promise.allSettled(
+        leconIds.map(lid =>
+          axios.get(apiPath(`/ai/flashcards/${lid}`), {
+            headers: { Authorization: `Bearer ${token}` },
+          })
+        )
+      );
+      const newMap = {};
+      leconIds.forEach((lid, i) => {
+        const r = results[i];
+        if (r.status === 'fulfilled' && r.value.data.exists) {
+          newMap[lid] = r.value.data.flashcard;
+        }
+      });
+      if (Object.keys(newMap).length > 0) {
+        setFlashcardsMap(prev => ({ ...prev, ...newMap }));
+      }
+    };
+    fetchAll();
+  // On ne re-déclenche que quand lecons change (IDs réels disponibles)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lecons.map(l => l.id).join(',')]);
 
   /* ── Field validators ── */
   const validateField = (name, value) => {
@@ -658,6 +795,7 @@ export default function CreerCours() {
       formData.append('description', cours.description);
       formData.append('niveau', cours.niveau);
       formData.append('categorie', cours.categorie);
+      formData.append('langue', cours.langue);
       formData.append('status', safeStatus);
       formData.append('prix', cours.prix);
       formData.append('objectifs', JSON.stringify(cours.objectifs));
@@ -665,15 +803,17 @@ export default function CreerCours() {
       if (imageCours) formData.append('imageCours', imageCours);
 
       formData.append('lecons_data', JSON.stringify(lecons.map(l => ({
+        // Envoyer l'_id MongoDB si disponible (leçon existante) → upsert en backend
+        _id: (typeof l.id === 'string' && /^[a-fA-F0-9]{24}$/.test(l.id)) ? l.id : undefined,
         titre: l.titre,
         videosData: (l.videos || []).map(v => ({
           titre: v.titre,
           duree: v.duree,
           hasFile: v.file instanceof File,
-          url: (!v.file && v.url) ? (v.url.startsWith('http://localhost:5000/') ? v.url.replace('http://localhost:5000/', '') : v.url) : null,
+          url: (!v.file && v.url) ? stripApiBase(v.url) : null,
         })),
-        pdfExisting: typeof l.pdf === 'string' ? (l.pdf.startsWith('http://localhost:5000/') ? l.pdf.replace('http://localhost:5000/', '') : l.pdf) : null,
-        audioExisting: typeof l.audio === 'string' ? (l.audio.startsWith('http://localhost:5000/') ? l.audio.replace('http://localhost:5000/', '') : l.audio) : null,
+        pdfExisting: typeof l.pdf === 'string' ? stripApiBase(l.pdf) : null,
+        audioExisting: typeof l.audio === 'string' ? stripApiBase(l.audio) : null,
         hasQuiz: !!l.hasQuiz,
         quiz: l.hasQuiz ? { titre: l.quiz?.titre || '', description: l.quiz?.description || '', questions: (l.quiz?.questions || []).map(q => ({ texte: q.texte, points: q.points ?? 1, reponses: (q.reponses || []).map(r => ({ texte: r.texte, estCorrecte: !!r.estCorrecte })) })) } : undefined,
       }))));
@@ -685,7 +825,7 @@ export default function CreerCours() {
       });
 
       const token = localStorage.getItem('token');
-      const url = isEditMode ? `http://localhost:5000/api/courses/${id}` : 'http://localhost:5000/api/courses/full';
+      const url = isEditMode ? apiPath(`/courses/${id}`) : apiPath('/courses/full');
 
       await axios({
         method: isEditMode ? 'put' : 'post',
@@ -852,18 +992,32 @@ export default function CreerCours() {
                     }`}
                   >
                     <option value="">Choisir une catégorie</option>
-                    <option value="Coran">Coran</option>
-                    <option value="Langue Arabe">Langue Arabe</option>
-                    <option value="Tajwid">Tajwid</option>
-                    <option value="Sciences Islamiques">Sciences Islamiques</option>
+                    {categoriesList.map(cat => (
+                      <option key={cat._id} value={cat.nom}>{cat.nom}</option>
+                    ))}
                   </select>
                   <FieldError msg={fieldErrors.categorie} />
                 </div>
               </div>
 
-              {/* Prix */}
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-1.5">Prix (€)</label>
+              {/* Langue + Prix */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-1.5">Langue du cours</label>
+                  <select
+                    name="langue"
+                    value={cours.langue}
+                    onChange={handleCoursChange}
+                    className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-400 focus:bg-white transition"
+                  >
+                    <option value="Français">Français</option>
+                    <option value="Anglais">Anglais</option>
+                    <option value="Arabe">Arabe</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-1.5">Prix (€)</label>
                 <div className="relative max-w-xs">
                   <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 text-sm font-medium">€</span>
                   <input
@@ -881,6 +1035,7 @@ export default function CreerCours() {
                   <p className="text-xs text-gray-500 mt-1">Les étudiants paieront {cours.prix} € pour accéder à ce cours</p>
                 )}
               </div>
+            </div>
 
               {/* Objectifs */}
               <div>
@@ -1287,7 +1442,174 @@ export default function CreerCours() {
                             </div>
                           </div>
                         )}
-                      </div>
+                      
+                      {/* ── Flashcards ── (création + édition) */}
+{(() => {
+  const leconMongoId  = typeof lecon.id === 'string' && lecon.id.length === 24 ? lecon.id : null;
+  const fc            = flashcardsMap[lecon.id];
+  const isGenerating  = flashLoadingMap[lecon.id];
+  const isEditing     = flashEditMap[lecon.id];
+  const isSaving      = flashSavingMap[lecon.id];
+  const isPreviewing  = flashPreviewMap[lecon.id];
+  const isCreating    = flashCreatingMap[lecon.id];
+  const hasCards      = fc && fc.cartes && fc.cartes.length > 0;
+  const showEditor    = isEditing || (isCreating && (fc?.cartes?.length > 0));
+
+  return (
+    <div className={`rounded-xl border p-4 transition-all ${hasCards ? 'border-amber-200 bg-amber-50/40' : 'border-dashed border-gray-200 bg-white'}`}>
+      {/* En-tête */}
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <div className="flex items-center gap-2">
+          <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${hasCards ? 'bg-amber-400' : isCreating ? 'bg-amber-200' : 'bg-gray-100'}`}>
+            <Sparkles size={14} className={hasCards || isCreating ? 'text-white' : 'text-gray-500'} />
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-gray-800">Flashcards</p>
+            {hasCards
+              ? <p className="text-[10px] text-amber-600 font-medium">{fc.cartes.length} carte{fc.cartes.length > 1 ? 's' : ''}</p>
+              : <p className="text-[10px] text-gray-400">{isCreating ? 'Brouillon local' : 'Cartes mémo pour les étudiants'}</p>
+            }
+          </div>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Génération IA — uniquement si ID MongoDB réel */}
+          {leconMongoId && (
+            <button
+              type="button"
+              disabled={isGenerating}
+              onClick={() => generateFlashcards(lecon.id)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-500 text-white hover:bg-amber-600 disabled:opacity-50 transition"
+            >
+              {isGenerating
+                ? <><Loader2 size={12} className="animate-spin" /> Génération...</>
+                : <><Sparkles size={12} /> {hasCards ? 'Regénérer IA' : 'Générer IA'}</>
+              }
+            </button>
+          )}
+          {/* Création manuelle — toujours disponible */}
+          {!hasCards && (
+            <button
+              type="button"
+              onClick={() => {
+                const next = !isCreating;
+                setFlashCreatingMap(prev => ({ ...prev, [lecon.id]: next }));
+                setFlashEditMap(prev => ({ ...prev, [lecon.id]: next }));
+                if (next && !fc?.cartes?.length) addCarte(lecon.id);
+                if (!next) setFlashcardsMap(prev => { const n = { ...prev }; delete n[lecon.id]; return n; });
+              }}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition ${
+                isCreating
+                  ? 'bg-amber-100 text-amber-700 border-amber-300 hover:bg-amber-200'
+                  : 'bg-white text-amber-600 border-amber-200 hover:bg-amber-50'
+              }`}
+            >
+              {isCreating ? '✕ Annuler' : '+ Créer'}
+            </button>
+          )}
+          {hasCards && (
+            <>
+              <button
+                type="button"
+                onClick={() => setFlashPreviewMap(prev => ({ ...prev, [lecon.id]: !isPreviewing }))}
+                className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold border border-amber-200 text-amber-700 hover:bg-amber-100 transition"
+              >
+                {isPreviewing ? <EyeOff size={12} /> : <Eye size={12} />}
+                {isPreviewing ? 'Masquer' : 'Aperçu'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setFlashEditMap(prev => ({ ...prev, [lecon.id]: !isEditing }))}
+                className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold border border-gray-200 text-gray-600 hover:bg-gray-100 transition"
+              >
+                <Pencil size={12} /> {isEditing ? 'Fermer' : 'Modifier'}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Note mode brouillon */}
+      {isCreating && !leconMongoId && (
+        <div className="mt-3 flex items-center gap-2 text-[10px] text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">
+          <Sparkles size={10} />
+          <span>Ces flashcards seront sauvegardées automatiquement lors de l'enregistrement du cours.</span>
+        </div>
+      )}
+
+      {/* Aperçu flip */}
+      {hasCards && isPreviewing && !isEditing && (
+        <div className="mt-4 border-t border-amber-100 pt-4">
+          <FlashcardPlayer cartes={fc.cartes} />
+        </div>
+      )}
+
+      {/* Éditeur de cartes */}
+      {showEditor && (
+        <div className="mt-4 border-t border-amber-100 pt-4 space-y-3">
+          {(fc?.cartes || []).map((carte, ci) => (
+            <div key={ci} className="bg-white rounded-xl border border-amber-100 p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold text-amber-700 uppercase tracking-wider">Carte {ci + 1}</span>
+                <button
+                  type="button"
+                  onClick={() => deleteCarte(lecon.id, ci)}
+                  className="w-6 h-6 rounded-full bg-red-50 text-red-400 hover:bg-red-500 hover:text-white transition flex items-center justify-center"
+                >
+                  <X size={11} />
+                </button>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-gray-500 mb-0.5 uppercase">Question</label>
+                <textarea rows={2} value={carte.question}
+                  onChange={(e) => updateCarte(lecon.id, ci, 'question', e.target.value)}
+                  className="w-full text-xs rounded-lg border border-gray-200 px-3 py-2 bg-gray-50 focus:bg-white focus:ring-1 focus:ring-amber-400 focus:border-amber-400 resize-none transition"
+                  placeholder="Ex : Qu'est-ce que le Tajwid ?"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-gray-500 mb-0.5 uppercase">Réponse</label>
+                <textarea rows={2} value={carte.reponse}
+                  onChange={(e) => updateCarte(lecon.id, ci, 'reponse', e.target.value)}
+                  className="w-full text-xs rounded-lg border border-gray-200 px-3 py-2 bg-gray-50 focus:bg-white focus:ring-1 focus:ring-amber-400 focus:border-amber-400 resize-none transition"
+                  placeholder="Ex : Ensemble des règles de récitation..."
+                />
+              </div>
+            </div>
+          ))}
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => addCarte(lecon.id)}
+              className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold border border-dashed border-amber-300 text-amber-600 hover:bg-amber-50 transition"
+            >
+              <Plus size={12} /> Ajouter une carte
+            </button>
+            {leconMongoId ? (
+              <button type="button" disabled={isSaving} onClick={() => saveFlashcards(lecon.id)}
+                className="flex items-center gap-1 px-4 py-1.5 rounded-full text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 transition"
+              >
+                {isSaving
+                  ? <><Loader2 size={12} className="animate-spin" /> Sauvegarde...</>
+                  : <><Check size={12} /> Sauvegarder</>
+                }
+              </button>
+            ) : (
+              <button type="button"
+                onClick={() => {
+                  setFlashCreatingMap(prev => ({ ...prev, [lecon.id]: false }));
+                  setFlashEditMap(prev => ({ ...prev, [lecon.id]: false }));
+                  toast.success(`💡 ${fc?.cartes?.length || 0} flashcard(s) prête(s) ! Elles seront sauvegardées avec le cours.`);
+                }}
+                className="flex items-center gap-1 px-4 py-1.5 rounded-full text-xs font-bold bg-amber-500 text-white hover:bg-amber-600 transition"
+              >
+                <Check size={12} /> Confirmer le brouillon
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+})()}
+</div>
                     </div>
                   )}
                 </div>

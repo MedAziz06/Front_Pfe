@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Award, Trophy, Download, Loader2, AlertCircle, RefreshCw } from 'lucide-react';
 import ChatbotWidget from '../components/ChatbotWidget';
+import { apiPath } from '../services/api';
 // ─── Sous-composant : Certificat obtenu ──────────────────────────────────────
 const CertificatObtenu = ({ certificat, onDownload, downloading }) => (
   <div className="bg-white rounded-xl shadow-sm overflow-hidden">
@@ -93,7 +94,7 @@ const MesCertificats = () => {
           return;
         }
 
-        const { data } = await axios.get('http://localhost:5000/api/certificates', {
+        const { data } = await axios.get(apiPath('/certificates'), {
           headers: { Authorization: `Bearer ${token}` },
         });
 
@@ -130,10 +131,9 @@ const MesCertificats = () => {
     try {
       setDownloading(certificat.id);
       const token = localStorage.getItem('token');
-      const BASE_URL = import.meta.env.VITE_API_URL || '';
 
       const response = await axios.get(
-        `${BASE_URL}/api/certificates/${certificat.id}/download`,
+        apiPath(`/certificates/${certificat.id}/download`),
         {
           headers:      { Authorization: `Bearer ${token}` },
           responseType: 'blob',

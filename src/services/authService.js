@@ -1,6 +1,7 @@
 import axios from 'axios';
+import { apiPath } from './api';
 
-const API_URL = "http://localhost:5000/api/users";
+const API_URL = apiPath('/users');
 
 const authService = {
   // --- INSCRIPTION ---
@@ -19,6 +20,32 @@ const authService = {
       throw new Error(data.message || "Une erreur est survenue sur le serveur");
     }
 
+    return data;
+  },
+
+  // --- GOOGLE AUTH ---
+  googleLogin: async (credential) => {
+    try {
+      const response = await axios.post(`${API_URL}/google`, { credential });
+      return response.data;
+    } catch (error) {
+      const err = new Error(error.response?.data?.message || "Échec de la connexion Google");
+      err.httpStatus = error.response?.status;
+      err.accountStatus = error.response?.data?.status;
+      throw err;
+    }
+  },
+
+  // --- GOOGLE SIGNUP ---
+  googleSignup: async (formData) => {
+    const response = await fetch(`${API_URL}/google-signup`, {
+      method: 'POST',
+      body: formData, // FormData (contient le CV si enseignant)
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.message || "Erreur lors de l'inscription Google");
+    }
     return data;
   },
 

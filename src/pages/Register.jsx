@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import authService from '../services/authService';
 import toast, { Toaster } from 'react-hot-toast';
+import { GoogleLogin } from '@react-oauth/google';
+
 export default function Register() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
@@ -24,6 +26,40 @@ export default function Register() {
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
     setFormData({ ...formData, [name]: type === 'checkbox' ? checked : value });
+  };
+
+  const handleGoogleSuccess = async (credentialResponse) => {
+    setLoading(true);
+    try {
+      const data = await authService.googleLogin(credentialResponse.credential);
+      if (data.requiresSignup) {
+        navigate('/complete-google-signup', { state: { googleData: data.googleData } });
+      } else if (data.user && data.token) {
+        localStorage.setItem('token', data.token);
+        localStorage.setItem('user', JSON.stringify(data.user));
+
+        const rawRole = data.user?.role || '';
+        const normalizedRole = rawRole.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+        if (normalizedRole === 'etudiant' || normalizedRole === 'student') {
+          navigate('/catalogue');
+        } else if (normalizedRole === 'enseignant' || normalizedRole === 'teacher' || normalizedRole === 'professeur') {
+          navigate('/dashboard-enseignant');
+        } else if (normalizedRole === 'admin' || normalizedRole === 'administrateur') {
+          navigate('/dashboard-admin');
+        } else {
+          toast.error("Accès refusé : rôle inconnu.");
+        }
+      }
+    } catch (err) {
+      if (err.httpStatus === 403) {
+        toast("Votre demande est en cours d'examen ou refusée.", { icon: '⏳' });
+      } else {
+        toast.error(err.message || "Erreur lors de la connexion via Google.");
+      }
+    } finally {
+      setLoading(false);
+    }
   };
 
   // Gestion du fichier PDF
@@ -148,7 +184,22 @@ export default function Register() {
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-5">
+                <div className="flex justify-center mb-4">
+                  <GoogleLogin
+                    onSuccess={handleGoogleSuccess}
+                    onError={() => toast.error("Échec de la connexion Google")}
+                    text="signup_with"
+                    shape="pill"
+                    width="100%"
+                  />
+                </div>
                 
+                <div className="relative flex py-2 items-center">
+                    <div className="flex-grow border-t border-gray-200"></div>
+                    <span className="flex-shrink-0 mx-4 text-gray-400 text-sm">Ou créer un compte</span>
+                    <div className="flex-grow border-t border-gray-200"></div>
+                </div>
+
                 {/* Ligne 1 : Nom et Rôle */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <label className="block text-sm">

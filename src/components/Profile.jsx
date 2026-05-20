@@ -3,8 +3,9 @@ import axios from 'axios';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { User, Mail, BookOpen, Briefcase, Edit2, Save, X, Camera, Plus, Trash2, GraduationCap } from 'lucide-react';
 import { toast } from 'react-hot-toast';
+import { apiPath, assetUrl } from '../services/api';
 
-const API_URL = "http://localhost:5000/api/users";
+const API_URL = apiPath('/users');
 
 const Profile = () => {
   const [isEditing, setIsEditing] = useState(false);
@@ -121,7 +122,7 @@ const Profile = () => {
               ) : (
                 <>
                   <img
-                    src={previewUrl || (profileData?.photo_profil ? `http://localhost:5000${profileData.photo_profil}` : "https://ui-avatars.com/api/?name=" + (profileData?.nom || "User") + "&background=10b981&color=fff")}
+                    src={previewUrl || (profileData?.photo_profil ? assetUrl(profileData.photo_profil) : "https://ui-avatars.com/api/?name=" + (profileData?.nom || "User") + "&background=10b981&color=fff")}
                     alt="Profil"
                     className="w-32 h-32 rounded-full border-4 border-white object-cover bg-white"
                   />

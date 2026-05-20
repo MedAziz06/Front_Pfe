@@ -1,20 +1,52 @@
-<<<<<<< HEAD
-# React + Vite
+# Safoua Academy Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React + Vite frontend for the Safoua Academy e-learning platform.
 
-Currently, two official plugins are available:
+## Stack
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+- React
+- Vite
+- Tailwind CSS
+- React Router
+- Axios
+- Socket.IO client
+- Google OAuth
+- Stripe
 
-## React Compiler
+## Development
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Install dependencies:
 
-## Expanding the ESLint configuration
+```bash
+npm install
+```
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
-=======
-# Frondend_pfe
->>>>>>> 61c82decb7a92b5d1dc2763a88482cee8294c59e
+Start the development server:
+
+```bash
+npm run dev
+```
+
+Build for production:
+
+```bash
+npm run build
+```
+
+## Environment Variables
+
+Create a `.env` file from the local project needs:
+
+```env
+VITE_API_URL=http://localhost:5000
+VITE_GOOGLE_CLIENT_ID=your_google_client_id
+VITE_STRIPE_PUBLISHABLE_KEY=your_stripe_publishable_key
+```
+
+`VITE_API_URL` is used by `src/services/api.js` to build API, Socket.IO, and uploaded-asset URLs.
+
+## Notes
+
+- The backend is expected to run on port `5000` in local development.
+- Vite also proxies `/api` and `/uploads` to the backend during local development.
+- Keep API calls routed through `src/services/api.js` when adding new frontend features.

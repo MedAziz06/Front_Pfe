@@ -6,19 +6,24 @@ import Footer from './components/Footer';
 import Home from './pages/Home';
 import Login from './pages/Login';
 import Register from './pages/Register';
-import DashboardEnseignant from './pages/DashboardEnseignant';
+import Dashboardenseignant1 from './pages/Dashboardenseignant1';
 import CreerCours from './pages/CreerCours';
 import Catalogue from './pages/Catalogue';
 import CourseDetails from './pages/CourseDetails';
 import LessonPlayer from './pages/LessonPlayer';
 import AdminDashboard from './pages/AdminDashboard';
 import VerifyOTP from './pages/VerifyOTP';
+import CompleteGoogleSignup from './pages/CompleteGoogleSignup';
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
 import StudentProgress from './pages/StudentProgress';
 import MesCertificats from './pages/Mescertificats';
 import Profile from './components/Profile';
 import TajweedCorrection from './pages/TajweedCorrection';
+import Communaute from './pages/Communaute';
+import authService from './services/authService';
+import ReportButton from './components/ReportButton';
+
 // ─── Utilitaire : décodage du rôle depuis le JWT ───────────────────────────
 function getRoleFromToken() {
   try {
@@ -42,7 +47,7 @@ function AppLayout() {
   const location = useLocation();
 
   // ── Pages d'authentification : pas de header ni footer ──────────────────
-  const authExactPaths = ['/login', '/register', '/forgot-password'];
+  const authExactPaths = ['/login', '/register', '/forgot-password', '/complete-google-signup'];
   const authPrefixes = ['/reset-password', '/verify-otp'];
 
   const isAuthPage =
@@ -50,13 +55,16 @@ function AppLayout() {
     authPrefixes.some(prefix => location.pathname.startsWith(prefix));
 
   // Pages exactes de l'espace étudiant
-  const studentExactPaths = ['/catalogue', '/progression', '/mes-certificats'];
+  const studentExactPaths = ['/catalogue', '/progression', '/mes-certificats', '/communaute'];
   // Préfixes des routes dynamiques étudiant (détails cours, leçon)
   const studentPrefixes = ['/cours/', '/course/'];
 
   const isStudentPage =
     studentExactPaths.includes(location.pathname) ||
     studentPrefixes.some(prefix => location.pathname.startsWith(prefix));
+
+  const currentUser = authService.getCurrentUser();
+  const canReport = currentUser && (currentUser.role === 'Étudiant' || currentUser.role === 'Enseignant');
 
   return (
     <div className="flex flex-col min-h-screen">
@@ -69,6 +77,7 @@ function AppLayout() {
           <Route path="/" element={<Home />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/complete-google-signup" element={<CompleteGoogleSignup />} />
           <Route path="/verify-otp" element={<VerifyOTP />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password/:token" element={<ResetPassword />} />
@@ -105,7 +114,7 @@ function AppLayout() {
             path="/dashboard-enseignant"
             element={
               <PrivateRoute>
-                <DashboardEnseignant />
+                <Dashboardenseignant1 />
               </PrivateRoute>
             }
           />
@@ -142,6 +151,15 @@ function AppLayout() {
             }
           />
 
+          <Route
+            path="/communaute"
+            element={
+              <PrivateRoute>
+                <Communaute />
+              </PrivateRoute>
+            }
+          />
+
           {/* --- Routes Admin --- */}
           <Route
             path="/dashboard-admin"
@@ -159,6 +177,11 @@ function AppLayout() {
 
       {/* Footer conditionnel : masqué sur les pages d'auth */}
       {!isAuthPage && <Footer />}
+
+      {/* Bouton de signalement / contact global */}
+      {canReport && !isAuthPage && (
+        <ReportButton currentUser={currentUser} variant="floating" />
+      )}
     </div>
   );
 }

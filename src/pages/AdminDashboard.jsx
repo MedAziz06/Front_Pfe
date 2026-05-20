@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import {
   BookOpen, Users, GraduationCap, LayoutDashboard, CreditCard,
-  Award, FileText, Menu, Bell, Settings, X
+  Award, FileText, Menu, Bell, Settings, X, MessageSquare, AlertTriangle
 } from 'lucide-react';
 
 // Importer les sous-composants
@@ -13,6 +13,8 @@ import AdminApplications from '../components/admin/sections/AdminApplications';
 import AdminPayments from '../components/admin/sections/AdminPayments';
 import AdminQuizzes from '../components/admin/sections/AdminQuizzes';
 import AdminCertificates from '../components/admin/sections/AdminCertificates';
+import AdminChat from '../components/admin/sections/AdminChat';
+import AdminReports from '../components/admin/sections/AdminReports';
 
 // Importer les mocks au lieu d'avoir tout en dur dans ce fichier
 import {
@@ -27,6 +29,8 @@ const NAV_ITEMS = [
   { key: 'paiements',    label: 'Paiements',                icon: CreditCard },
   { key: 'quiz',         label: 'Quiz & Évaluations',       icon: Award },
   { key: 'certificats',  label: 'Certificats',              icon: FileText },
+  { key: 'chat',         label: 'Discussions',              icon: MessageSquare },
+  { key: 'reports',      label: 'Signalements',             icon: AlertTriangle },
 ];
 
 export default function AdminDashboard() {
@@ -90,11 +94,12 @@ export default function AdminDashboard() {
           id: t._id,
           nom: t.nom_complet,
           email: t.email,
+          image: t.image,
           specialite: t.specialite || 'Non précisée',
           experience: t.biographie || 'Non précisée',
           cv: !!t.cvPath,
           cvPath: t.cvPath,
-          inscrit: new Date(t.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })
+          inscrit: t.createdAt ? new Date(t.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Date inconnue'
         }));
         
         setPendingTeachers(mappedTeachers);
@@ -143,7 +148,7 @@ export default function AdminDashboard() {
   // ─────────────────────────────────────────────
 
   // -- Cours
-  const handleAddCourse = (newCourse) => { console.log('Add course', newCourse); };
+  const handleAddCourse = () => {};
   
   const handleUpdateCourseStatus = async (id, status) => {
     try {
@@ -175,7 +180,7 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleUpdateCourse = (updatedCourse) => { console.log('Update course', updatedCourse); };
+  const handleUpdateCourse = () => {};
   const handleDeleteCourse = async (id) => {
     try {
       const token = localStorage.getItem('token');
@@ -189,8 +194,8 @@ export default function AdminDashboard() {
   };
 
   // -- Etudiants
-  const handleAddStudent = (newStudent) => { console.log('Add student', newStudent); };
-  const handleUpdateStudent = (updatedStudent) => { console.log('Update student', updatedStudent); };
+  const handleAddStudent = () => {};
+  const handleUpdateStudent = () => {};
   const handleDeleteStudent = (id) => setStudents(students.filter(s => s.id !== id));
 
   // -- Enseignants (Candidatures)
@@ -263,28 +268,27 @@ export default function AdminDashboard() {
           />
         );
       case 'paiements':
-        return (
-          <AdminPayments 
-            payments={payments} 
-            onDownloadReceipt={(id) => console.log('Télécharger reçu', id)}
-          />
-        );
+        return <AdminPayments />;
       case 'quiz':
         return (
           <AdminQuizzes 
             quizzes={quizzes} 
             courses={courses}
-            onAddQuiz={(q) => console.log('Add quiz', q)}
+            onAddQuiz={() => {}}
           />
         );
       case 'certificats':
         return (
           <AdminCertificates 
             certificates={certificates}
-            onDeliverCertificate={(id) => console.log('Délivrer certificat', id)}
-            onDownloadCertificate={(id) => console.log('Télécharger certificat', id)}
+            onDeliverCertificate={() => {}}
+            onDownloadCertificate={() => {}}
           />
         );
+      case 'chat':
+        return <AdminChat />;
+      case 'reports':
+        return <AdminReports />;
       default:
         return <div>Section introuvable</div>;
     }

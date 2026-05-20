@@ -43,7 +43,9 @@ const CourseProgram = ({ lessons, courseId, isEnrolled = true, enrollmentData })
                     watchedCount = lp.watchedVideos.length;
                 }
             }
-            const progressPct = videoCount > 0 ? Math.round((watchedCount / videoCount) * 100) : 0;
+            // Fix: Plafonner watchedCount et progressPct
+            const actualWatchedCount = Math.min(watchedCount, videoCount);
+            const progressPct = videoCount > 0 ? Math.min(100, Math.round((actualWatchedCount / videoCount) * 100)) : 0;
 
             return (
               <div

@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import {
   Search, Plus, BookOpen, Layers, Pencil, Trash2, X, Loader2,
   CheckCircle, XCircle, Eye, Clock, Video, FileText, Headphones,
-  MessageSquare, Send, ChevronRight, AlertCircle, BookMarked
+  MessageSquare, Send, ChevronRight, AlertCircle, BookMarked, Settings
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { SectionHeader, Badge, Avatar, DeleteModal, EmptyState } from '../AdminSharedUI';
@@ -218,6 +218,73 @@ export default function AdminCourses({
   const [reviewCourse, setReviewCourse] = useState(null);
   const [formData, setFormData] = useState({ titre: '', categorie: 'Tajwid', niveau: 'Débutant', enseignant: '', prix: 0 });
 
+  // --- Gestion des Catégories ---
+  const [categoriesList, setCategoriesList] = useState([]);
+  const [showCategoryModal, setShowCategoryModal] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [isCategoryLoading, setIsCategoryLoading] = useState(false);
+
+  const fetchCategories = async () => {
+    try {
+      const token = localStorage.getItem('token');
+      const { data } = await axios.get('/api/categories/admin', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      setCategoriesList(data);
+    } catch (err) {
+      console.error("Erreur chargement catégories", err);
+    }
+  };
+
+  useEffect(() => {
+    fetchCategories();
+  }, []);
+
+  const handleAddCategory = async () => {
+    if (!newCategoryName.trim()) return;
+    setIsCategoryLoading(true);
+    try {
+      const token = localStorage.getItem('token');
+      await axios.post('/api/categories', { nom: newCategoryName.trim() }, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      setNewCategoryName('');
+      toast.success('Catégorie ajoutée');
+      fetchCategories();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Erreur lors de l\'ajout');
+    } finally {
+      setIsCategoryLoading(false);
+    }
+  };
+
+  const handleToggleCategory = async (id) => {
+    try {
+      const token = localStorage.getItem('token');
+      await axios.patch(`/api/categories/${id}/toggle`, {}, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      fetchCategories();
+    } catch (err) {
+      toast.error('Erreur lors du changement de statut');
+    }
+  };
+
+  const handleDeleteCategory = async (id) => {
+    if (!window.confirm("Êtes-vous sûr de vouloir supprimer cette catégorie ?")) return;
+    try {
+      const token = localStorage.getItem('token');
+      await axios.delete(`/api/categories/${id}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      toast.success('Catégorie supprimée');
+      fetchCategories();
+    } catch (err) {
+      toast.error('Erreur lors de la suppression');
+    }
+  };
+
+
   const pendingCourses = courses.filter(c => c.statut === 'pending');
 
   const filtered = courses.filter(c => {
@@ -231,15 +298,16 @@ export default function AdminCourses({
     return matchSearch && matchCat && matchStatus;
   });
 
-  const handleOpenModal = (course = null) => {
-    if (course) { setEditItem(course); setFormData(course); }
-    else { setEditItem(null); setFormData({ titre: '', categorie: 'Tajwid', niveau: 'Débutant', enseignant: '', prix: 0 }); }
-    setShowModal(true);
+  const handleOpenModal = (course) => {
+    if (course) { 
+      setEditItem(course); 
+      setFormData(course); 
+      setShowModal(true);
+    }
   };
 
   const handleSubmit = () => {
     if (editItem) onUpdateCourse(formData);
-    else onAddCourse(formData);
     setShowModal(false);
   };
 
@@ -336,9 +404,9 @@ export default function AdminCourses({
         <SectionHeader
           title="Gestion des Cours"
           sub={`${courses.length} cours au total`}
-          action={() => handleOpenModal()}
-          actionLabel="Nouveau Cours"
-          actionIcon={Plus}
+          action={() => setShowCategoryModal(true)}
+          actionLabel="Gérer les Catégories"
+          actionIcon={Settings}
         />
 
         {/* Filtres */}
@@ -349,7 +417,7 @@ export default function AdminCourses({
           </div>
           <select value={filterCategory} onChange={e => setFilterCategory(e.target.value)} className="px-3 py-2 rounded-xl border border-gray-200 text-sm text-gray-600 outline-none">
             <option>Toutes catégories</option>
-            {['Tajwid', 'Fiqh', 'Sira', 'Tafsir', 'Langue', 'Aqida'].map(cat => <option key={cat}>{cat}</option>)}
+            {categoriesList.map(cat => <option key={cat._id}>{cat.nom}</option>)}
           </select>
           <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} className="px-3 py-2 rounded-xl border border-gray-200 text-sm text-gray-600 outline-none">
             <option>Tous statuts</option>
@@ -434,7 +502,7 @@ export default function AdminCourses({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-sm p-4">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden">
             <div className="px-6 py-5 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
-              <h3 className="text-lg font-bold text-gray-900">{editItem ? 'Modifier le cours' : 'Créer un nouveau cours'}</h3>
+              <h3 className="text-lg font-bold text-gray-900">Modifier le cours</h3>
               <button onClick={() => setShowModal(false)} className="p-2 hover:bg-gray-200 rounded-full transition"><X className="w-5 h-5" /></button>
             </div>
             <div className="p-6 space-y-4">
@@ -446,7 +514,7 @@ export default function AdminCourses({
                 <div>
                   <label className="text-xs font-bold text-gray-500 uppercase">Catégorie</label>
                   <select value={formData.categorie} onChange={e => setFormData({ ...formData, categorie: e.target.value })} className="mt-1 w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm outline-none">
-                    {['Tajwid', 'Fiqh', 'Sira', 'Tafsir', 'Langue', 'Aqida'].map(cat => <option key={cat}>{cat}</option>)}
+                    {categoriesList.filter(c => c.active).map(cat => <option key={cat._id}>{cat.nom}</option>)}
                   </select>
                 </div>
                 <div>
@@ -457,8 +525,73 @@ export default function AdminCourses({
               <div className="flex justify-end gap-3 mt-6">
                 <button onClick={() => setShowModal(false)} className="px-5 py-2 text-sm font-bold text-gray-500 hover:bg-gray-100 rounded-xl transition">Annuler</button>
                 <button onClick={handleSubmit} className="px-6 py-2 bg-emerald-600 text-white rounded-xl text-sm font-bold hover:bg-emerald-700 transition shadow-lg">
-                  {editItem ? 'Enregistrer' : 'Créer le cours'}
+                  Enregistrer
                 </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal gestion des catégories */}
+      {showCategoryModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh]">
+            <div className="px-6 py-5 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
+              <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+                <Settings className="w-5 h-5 text-gray-500" /> Gestion des Catégories
+              </h3>
+              <button onClick={() => setShowCategoryModal(false)} className="p-2 hover:bg-gray-200 rounded-full transition"><X className="w-5 h-5" /></button>
+            </div>
+            <div className="p-6 flex flex-col flex-1 overflow-hidden">
+              {/* Formulaire ajout */}
+              <div className="flex gap-2 mb-6">
+                <input 
+                  value={newCategoryName} 
+                  onChange={e => setNewCategoryName(e.target.value)} 
+                  placeholder="Nouvelle catégorie..." 
+                  className="flex-1 rounded-xl border border-gray-200 bg-gray-50 px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 outline-none" 
+                  onKeyDown={e => e.key === 'Enter' && handleAddCategory()}
+                />
+                <button 
+                  onClick={handleAddCategory} 
+                  disabled={isCategoryLoading || !newCategoryName.trim()}
+                  className="px-4 py-2 bg-emerald-600 text-white rounded-xl text-sm font-bold hover:bg-emerald-700 transition shadow-sm disabled:opacity-50 flex items-center gap-2"
+                >
+                  {isCategoryLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+                  Ajouter
+                </button>
+              </div>
+
+              {/* Liste des catégories */}
+              <div className="flex-1 overflow-y-auto space-y-2 pr-2">
+                {categoriesList.length === 0 ? (
+                  <p className="text-sm text-gray-400 text-center py-4">Aucune catégorie existante</p>
+                ) : (
+                  categoriesList.map(cat => (
+                    <div key={cat._id} className="flex items-center justify-between p-3 border border-gray-100 rounded-xl bg-white hover:bg-gray-50 transition">
+                      <div className="flex items-center gap-3">
+                        <div className={`w-2 h-2 rounded-full ${cat.active ? 'bg-green-500' : 'bg-red-500'}`}></div>
+                        <span className={`text-sm font-semibold ${cat.active ? 'text-gray-800' : 'text-gray-400 line-through'}`}>{cat.nom}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button 
+                          onClick={() => handleToggleCategory(cat._id)} 
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition border ${cat.active ? 'bg-amber-50 text-amber-600 border-amber-100 hover:bg-amber-100' : 'bg-green-50 text-green-600 border-green-100 hover:bg-green-100'}`}
+                        >
+                          {cat.active ? 'Désactiver' : 'Activer'}
+                        </button>
+                        <button 
+                          onClick={() => handleDeleteCategory(cat._id)}
+                          className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition"
+                          title="Supprimer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           </div>

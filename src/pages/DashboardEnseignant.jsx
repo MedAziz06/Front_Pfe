@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { MessageSquare, X, Clock, CheckCircle, XCircle, Loader2, AlertCircle } from 'lucide-react';
+import { apiPath } from '../services/api';
 
 // ─── Modal Remarques Admin ────────────────────────────────────────────────────
 function RemarquesModal({ courseId, titreCours, onClose }) {
@@ -12,7 +13,7 @@ function RemarquesModal({ courseId, titreCours, onClose }) {
     const fetch = async () => {
       try {
         const token = localStorage.getItem('token');
-        const res = await axios.get(`http://localhost:5000/api/courses/${courseId}/remarques`, {
+        const res = await axios.get(apiPath(`/courses/${courseId}/remarques`), {
           headers: { Authorization: `Bearer ${token}` }
         });
         setData(res.data);
@@ -95,7 +96,7 @@ export default function DashboardEnseignant() {
 
     try {
       const token = localStorage.getItem('token');
-      await axios.delete(`http://localhost:5000/api/courses/${courseId}`, {
+      await axios.delete(apiPath(`/courses/${courseId}`), {
         headers: {
           Authorization: token ? `Bearer ${token}` : '',
           Accept: 'application/json',
@@ -117,27 +118,18 @@ export default function DashboardEnseignant() {
       setError(null);
       try {
         const token = localStorage.getItem('token');
-        const response = await axios.get('http://localhost:5000/api/courses/my-courses', {
+        const response = await axios.get(apiPath('/courses/my-courses'), {
           headers: {
             Authorization: token ? `Bearer ${token}` : '',
             Accept: 'application/json',
           },
         });
-        console.log('Status de la réponse:', response.status);
-        console.log('Full Backend Response:', response.data);
-
         const data = response.data;
         const normalizedCourses = Array.isArray(data)
           ? data
           : Array.isArray(data?.courses)
           ? data.courses
           : [];
-
-        console.log(
-          'Nombre de cours reçus:',
-          Array.isArray(normalizedCourses) ? normalizedCourses.length : 0
-        );
-
         setCourses(normalizedCourses);
     } catch (err) {
       if (typeof err?.response?.data === 'string' && err.response.data.trim().toLowerCase().startsWith('<!doctype html')) {
@@ -162,7 +154,7 @@ export default function DashboardEnseignant() {
       try {
         const token = localStorage.getItem('token');
         const res = await axios.get(
-          'http://localhost:5000/api/analytics/teacher-stats',
+          apiPath('/analytics/teacher-stats'),
           {
             headers: {
               Authorization: token ? `Bearer ${token}` : '',

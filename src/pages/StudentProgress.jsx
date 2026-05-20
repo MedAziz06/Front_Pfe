@@ -28,9 +28,6 @@ const StudentProgress = () => {
           headers: { Authorization: `Bearer ${token}` }
         });
 
-        // Debug : Regarde dans la console (F12) à quoi ressemble vraiment "data" !
-        console.log("Données reçues du backend:", data);
-
         setStatsGlobale(data.statsGlobale || {});
         
         // ── DÉDUPLICATION FRONTEND (Sécurité) ──
@@ -181,12 +178,12 @@ const StudentProgress = () => {
                           <h4 className="font-semibold text-gray-900">{course.title || course.cours_id?.title || 'Cours'}</h4>
                         </div>
                         <div className="flex items-center gap-4">
-                          <span className="text-sm font-bold text-emerald-600">{course.progress || course.progression || 0}%</span>
+                          <span className="text-sm font-bold text-emerald-600">{Math.min(100, course.progress || course.progression || 0)}%</span>
                           {expandedCourse === courseId ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
                         </div>
                       </div>
                       <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
-                        <div className="h-full bg-emerald-500 transition-all" style={{ width: `${course.progress || course.progression || 0}%` }}></div>
+                        <div className="h-full bg-emerald-500 transition-all" style={{ width: `${Math.min(100, course.progress || course.progression || 0)}%` }}></div>
                       </div>
                     </button>
                     {expandedCourse === courseId && (
@@ -204,10 +201,10 @@ const StudentProgress = () => {
                             >
                               <div className="flex justify-between text-sm mb-1">
                                 <span className="text-gray-600">{lesson.title || lesson.lesson_id?.title || "Leçon"}</span>
-                                <span className="font-semibold">{lesson.progress || lesson.percentage || 0}%</span>
+                                <span className="font-semibold">{Math.min(100, lesson.progress || lesson.percentage || 0)}%</span>
                               </div>
                               <div className="w-full h-1.5 bg-gray-200 rounded-full">
-                                <div className={`h-full ${(lesson.progress || lesson.percentage) === 100 ? 'bg-emerald-400' : 'bg-emerald-300'}`} style={{ width: `${lesson.progress || lesson.percentage || 0}%` }}></div>
+                                <div className={`h-full ${(lesson.progress || lesson.percentage) >= 100 ? 'bg-emerald-400' : 'bg-emerald-300'}`} style={{ width: `${Math.min(100, lesson.progress || lesson.percentage || 0)}%` }}></div>
                               </div>
                             </div>
                           )

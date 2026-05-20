@@ -4,17 +4,20 @@ import axios from "axios";
 import CourseCard from "../components/CourseCard";
 import authService from "../services/authService";
 import ChatbotWidget from '../components/ChatbotWidget';
+import { apiPath } from "../services/api";
 export default function Catalogue() {
   const navigate = useNavigate();
   const [courses, setCourses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [authChecking, setAuthChecking] = useState(true);
+  const [categoriesList, setCategoriesList] = useState([]);
 
-  // État pour gérer les filtres
   const [filters, setFilters] = useState({
     categorie: "",
     niveau: "",
+    langue: "",
+    enseignant: "",
   });
 
   useEffect(() => {
@@ -72,7 +75,7 @@ export default function Catalogue() {
     const fetchAllCourses = async () => {
       try {
         const token = localStorage.getItem('token');
-        const res = await axios.get("http://localhost:5000/api/courses", {
+        const res = await axios.get(apiPath('/courses'), {
           headers: {
             Authorization: `Bearer ${token}`,
             Accept: 'application/json',
@@ -93,7 +96,17 @@ export default function Catalogue() {
       }
     };
 
+    const fetchCategories = async () => {
+      try {
+        const res = await axios.get(apiPath('/categories'));
+        setCategoriesList(res.data);
+      } catch (err) {
+        console.error("Erreur lors de la récupération des catégories:", err);
+      }
+    };
+
     fetchAllCourses();
+    fetchCategories();
   }, [authChecking]);
 
   // Gestion des changements dans les selects
@@ -108,9 +121,20 @@ export default function Catalogue() {
   const filteredCourses = courses.filter((course) => {
     return (
       (filters.categorie === "" || course.categorie === filters.categorie) &&
-      (filters.niveau === "" || course.niveau === filters.niveau)
+      (filters.niveau === "" || course.niveau === filters.niveau) &&
+      (filters.langue === "" || course.langue === filters.langue) &&
+      (filters.enseignant === "" || (course.enseignant_id && course.enseignant_id._id === filters.enseignant))
     );
   });
+
+  // Liste unique des enseignants extraite depuis les cours
+  const enseignantsList = Array.from(
+    new Map(
+      courses
+        .filter((c) => c.enseignant_id)
+        .map((c) => [c.enseignant_id._id, c.enseignant_id])
+    ).values()
+  );
 
   if (authChecking) {
     return (
@@ -139,15 +163,14 @@ export default function Catalogue() {
             <h3 className="text-lg font-semibold text-gray-900">Filtres</h3>
           </div>
           
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div>
               <label className="block text-sm font-semibold text-gray-700 mb-2">Catégorie</label>
               <select name="categorie" value={filters.categorie} onChange={handleFilterChange} className="w-full rounded-lg border border-gray-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500">
                 <option value="">Toutes</option>
-                <option value="Coran">Coran</option>
-                <option value="Langue">Langue</option>
-                <option value="Jurisprudence">Jurisprudence</option>
-                <option value="Histoire">Histoire</option>
+                {categoriesList.map(cat => (
+                  <option key={cat._id} value={cat.nom}>{cat.nom}</option>
+                ))}
               </select>
             </div>
             <div>
@@ -156,7 +179,27 @@ export default function Catalogue() {
                 <option value="">Tous</option>
                 <option value="Débutant">Débutant</option>
                 <option value="Intermédiaire">Intermédiaire</option>
-                <option value="Expert">Expert</option>
+                <option value="Avancé">Avancé</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">Langue</label>
+              <select name="langue" value={filters.langue} onChange={handleFilterChange} className="w-full rounded-lg border border-gray-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                <option value="">Toutes</option>
+                <option value="Français">Français</option>
+                <option value="Anglais">Anglais</option>
+                <option value="Arabe">Arabe</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">Enseignant</label>
+              <select name="enseignant" value={filters.enseignant} onChange={handleFilterChange} className="w-full rounded-lg border border-gray-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                <option value="">Tous</option>
+                {enseignantsList.map(ens => (
+                  <option key={ens._id} value={ens._id}>
+                    {ens.nom_complet || `${ens.nom || ''} ${ens.prenom || ''}`.trim()}
+                  </option>
+                ))}
               </select>
             </div>
           </div>

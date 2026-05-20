@@ -200,7 +200,7 @@ export default function AdminOverview({
               <p className="px-6 py-8 text-sm text-gray-400 text-center">Aucune candidature en attente.</p>
             ) : pendingTeachers.map(t => (
               <div key={t.id} className="px-6 py-4 flex items-center gap-4">
-                <Avatar name={t.nom} color="amber" />
+                <Avatar name={t.nom} image={t.image} color="amber" />
                 <div className="flex-1 min-w-0">
                   <p className="font-bold text-gray-800 text-sm truncate">{t.nom}</p>
                   <p className="text-xs text-gray-400 truncate">{t.specialite}</p>

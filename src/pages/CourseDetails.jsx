@@ -4,12 +4,15 @@ import axios from "axios";
 import {
   ArrowLeft, Star, Clock, Users, BookOpen, CheckCircle,
   FileText, ChevronRight, MessageSquare, ThumbsUp,
-  Send, Loader2, Award, BarChart2
+  Send, Loader2, Award, BarChart2, CreditCard
 } from "lucide-react";
 import toast, { Toaster } from "react-hot-toast";
 import CourseProgram from '../components/CourseProgram';
 import authService from '../services/authService';
 import ChatbotWidget from '../components/ChatbotWidget';
+import StripePaymentModal from '../components/StripePaymentModal';
+import CourseChat from "../components/CourseChat";
+import { apiPath, assetUrl } from "../services/api";
 
 // ── Composants utilitaires ─────────────────────────────────────────────────────
 const StatIcon = ({ icon, label, value }) => (
@@ -159,7 +162,7 @@ const ReviewsSection = ({ course, userId, isEnrolled, onCourseUpdate }) => {
       setSubmitting(true);
       const token = localStorage.getItem('token');
       const res = await axios.post(
-        `http://localhost:5000/api/courses/${course._id}/review`,
+        apiPath(`/courses/${course._id}/review`),
         { note: rating, commentaire: comment },
         { headers: { Authorization: `Bearer ${token}` } }
       );
@@ -361,6 +364,8 @@ export default function CourseDetails() {
   const [enrollmentData, setEnrollmentData] = useState(null);
   const [isEnrolled, setIsEnrolled] = useState(false);
   const [activeTab, setActiveTab] = useState('programme'); // 'programme' | 'avis'
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [enrolling, setEnrolling] = useState(false);
 
   const currentUser = authService.getCurrentUser();
   const userId = currentUser?._id;
@@ -379,10 +384,10 @@ export default function CourseDetails() {
         const token = localStorage.getItem('token');
         const config = { headers: token ? { Authorization: `Bearer ${token}` } : {} };
 
-        const courseRes = await axios.get(`http://localhost:5000/api/courses/${id}`, config);
+        const courseRes = await axios.get(apiPath(`/courses/${id}`), config);
         setCourse(courseRes.data.data || courseRes.data);
 
-        const lessonsRes = await axios.get(`http://localhost:5000/api/courses/${id}/lessons`, config);
+        const lessonsRes = await axios.get(apiPath(`/courses/${id}/lessons`), config);
         setLessons(lessonsRes.data.lessons || []);
       } catch (err) {
         setError("Erreur lors du chargement des données du cours");
@@ -407,7 +412,7 @@ export default function CourseDetails() {
     const check = async () => {
       try {
         const token = localStorage.getItem('token');
-        const res = await axios.get('http://localhost:5000/api/inscriptions/me', {
+        const res = await axios.get(apiPath('/inscriptions/me'), {
           headers: { Authorization: `Bearer ${token}` }
         });
         const enrolled = res.data.inscriptions.some(
@@ -427,7 +432,7 @@ export default function CourseDetails() {
     const fetch = async () => {
       try {
         const token = localStorage.getItem('token');
-        const res = await axios.get(`http://localhost:5000/api/progress/course/${id}`, {
+        const res = await axios.get(apiPath(`/progress/course/${id}`), {
           headers: { Authorization: `Bearer ${token}` }
         });
         setEnrollmentData(res.data);
@@ -447,21 +452,23 @@ export default function CourseDetails() {
   if (!course) return <div className="text-center py-20">Cours non trouvé.</div>;
 
   const imageSrc = course?.imageCours
-    ? (course.imageCours.startsWith('http') ? course.imageCours : `http://localhost:5000/${course.imageCours}`)
+    ? assetUrl(course.imageCours)
     : "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=800&h=400&fit=crop";
 
   const avgRating = course?.avis?.length > 0
     ? (course.avis.reduce((s, a) => s + (a.note || 0), 0) / course.avis.length).toFixed(1)
     : course?.rating || '0.0';
 
-  const handleEnroll = async () => {
+  // ── Inscription gratuite directe ──────────────────────────────────────────
+  const handleFreeEnroll = async () => {
     if (!userId) { toast.error("Connectez-vous pour vous inscrire."); navigate('/login'); return; }
+    setEnrolling(true);
     try {
       const token = localStorage.getItem('token');
-      await axios.post('http://localhost:5000/api/inscriptions', { cours_id: id }, {
+      await axios.post(apiPath('/inscriptions'), { cours_id: id }, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      toast.success("Inscription réussie !");
+      toast.success("Inscription réussie ! 🎉");
       setIsEnrolled(true);
       setCourse(prev => ({ ...prev, participants: [...(prev?.participants || []), userId] }));
     } catch (err) {
@@ -470,13 +477,33 @@ export default function CourseDetails() {
       } else {
         toast.error(err.response?.data?.message || "Erreur lors de l'inscription");
       }
+    } finally {
+      setEnrolling(false);
     }
+  };
+
+  // ── Clic sur « S'inscrire » — choisit le flux selon le prix ───────────────
+  const handleEnroll = () => {
+    if (!userId) { toast.error("Connectez-vous pour vous inscrire."); navigate('/login'); return; }
+    const isFree = !course?.prix || course.prix === 0;
+    if (isFree) {
+      handleFreeEnroll();
+    } else {
+      setShowPaymentModal(true);
+    }
+  };
+
+  // ── Callback après paiement réussi ────────────────────────────────────────
+  const handlePaymentSuccess = () => {
+    setIsEnrolled(true);
+    setCourse(prev => ({ ...prev, participants: [...(prev?.participants || []), userId] }));
+    toast.success("Paiement effectué ! Vous êtes inscrit au cours. 🎉");
   };
 
   const handleUpdateStatus = async (status) => {
     try {
       const token = localStorage.getItem('token');
-      await axios.patch(`http://localhost:5000/api/admin/courses/${id}/status`, { status }, {
+      await axios.patch(apiPath(`/admin/courses/${id}/status`), { status }, {
         headers: { Authorization: `Bearer ${token}` }
       });
       toast.success(status === 'approved' ? "Cours approuvé !" : "Cours refusé.");
@@ -585,9 +612,16 @@ export default function CourseDetails() {
               ) : currentUser?.role === 'Étudiant' ? (
                 <button
                   onClick={handleEnroll}
-                  className="bg-emerald-600 text-white px-8 py-3 rounded-lg hover:bg-emerald-700 transition font-semibold text-lg"
+                  disabled={enrolling}
+                  className="flex items-center gap-2 bg-emerald-600 text-white px-8 py-3 rounded-lg hover:bg-emerald-700 transition font-semibold text-lg disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  S'inscrire maintenant
+                  {enrolling ? (
+                    <><Loader2 className="w-5 h-5 animate-spin" /> Inscription...</>
+                  ) : course?.prix && course.prix > 0 ? (
+                    <><CreditCard className="w-5 h-5" /> S'inscrire — {course.prix} €</>
+                  ) : (
+                    "S'inscrire gratuitement"
+                  )}
                 </button>
               ) : (
                  <button disabled className="bg-gray-100 text-gray-500 px-6 py-3 rounded-xl font-bold text-sm border border-gray-200 cursor-not-allowed">
@@ -604,11 +638,12 @@ export default function CourseDetails() {
           <SectionList title="Prérequis" items={course?.prerequis} icon={<FileText className="text-emerald-600" />} />
         </div>
 
-        {/* ── Onglets Programme / Avis ── */}
+        {/* ── Onglets Programme / Avis / Discussion ── */}
         <div className="flex gap-1 mb-6 bg-gray-100 p-1 rounded-xl w-fit">
           {[
             { key: 'programme', label: 'Programme', icon: <BookOpen className="w-4 h-4" /> },
             { key: 'avis', label: `Avis (${course?.avis?.length || 0})`, icon: <MessageSquare className="w-4 h-4" /> },
+            { key: 'discussion', label: 'Discussion', icon: <Users className="w-4 h-4" /> },
           ].map(tab => (
             <button
               key={tab.key}
@@ -626,14 +661,15 @@ export default function CourseDetails() {
         </div>
 
         {/* ── Contenu de l'onglet actif ── */}
-        {activeTab === 'programme' ? (
+        {activeTab === 'programme' && (
           <CourseProgram
             lessons={lessons}
             courseId={course?._id}
             isEnrolled={isEnrolled || isAdminMode || currentUser?.role === 'Admin' || (currentUser?.role === 'Enseignant' && (course?.enseignant_id === userId || course?.enseignant?._id === userId || course?.enseignant === userId))}
             enrollmentData={enrollmentData}
           />
-        ) : (
+        )}
+        {activeTab === 'avis' && (
           <ReviewsSection
             course={course}
             userId={userId}
@@ -641,9 +677,24 @@ export default function CourseDetails() {
             onCourseUpdate={setCourse}
           />
         )}
+        {activeTab === 'discussion' && (
+          <div className="h-[600px] mb-6">
+            <CourseChat courseId={id} currentUser={currentUser} />
+          </div>
+        )}
       </div>
 
       <ChatbotWidget />
+
+      {/* ── Modal Stripe ── */}
+      <StripePaymentModal
+        isOpen={showPaymentModal}
+        onClose={() => setShowPaymentModal(false)}
+        courseId={id}
+        courseTitle={course?.titre}
+        amount={course?.prix}
+        onEnrollmentSuccess={handlePaymentSuccess}
+      />
     </div>
   );
 }

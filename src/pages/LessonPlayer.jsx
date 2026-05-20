@@ -7,7 +7,9 @@ import {
 } from 'lucide-react';
 import QuizPlayer from '../components/QuizPlayer';
 import ChatbotWidget from '../components/ChatbotWidget';
-const API = 'http://localhost:5000';
+import FlashcardPlayer from '../components/FlashcardPlayer';
+import { LayoutGrid } from 'lucide-react';
+import { apiPath, assetUrl } from '../services/api';
 
 const LessonPlayer = () => {
   const { courseId, lessonId } = useParams();
@@ -33,7 +35,31 @@ const LessonPlayer = () => {
   const [progressSaved, setProgressSaved] = useState(false);
   const [videoDuration, setVideoDuration] = useState(0);
   const [dbPercentage, setDbPercentage] = useState(0);           // % réel stocké en DB
+const [flashcards, setFlashcards]       = useState(null);
+const [flashLoading, setFlashLoading]   = useState(false);
+const [activeTab, setActiveTab]         = useState('videos'); // 'videos' | 'flashcards'
 
+useEffect(() => {
+  if (!lessonId || lessonId === 'undefined') return;
+  const fetchFlashcards = async () => {
+    setFlashLoading(true);
+    try {
+      const token = localStorage.getItem('token');
+      const res = await axios.get(
+        apiPath(`/ai/flashcards/${lessonId}`),
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      // exists:false → pas de flashcards pour cette leçon (normal)
+      const fcData = res.data.exists ? res.data.flashcard : null;
+      setFlashcards(fcData);
+    } catch {
+      setFlashcards(null); // pas de flashcards = normal
+    } finally {
+      setFlashLoading(false);
+    }
+  };
+  fetchFlashcards();
+}, [lessonId]);
   // ── Refs heartbeat ───────────────────────────────────────────────────────
   const currentTimeRef   = useRef(0);    // position courante en secondes (sans re-render)
   const durationRef      = useRef(0);    // durée totale en secondes
@@ -49,11 +75,14 @@ const LessonPlayer = () => {
     typeof v === 'string' ? `Partie ${idx + 1}` : (v?.titre || `Partie ${idx + 1}`);
   const getVideoDuration = (v) => {
     if (typeof v === 'string' || !v?.duree) return null;
-    const num = Number(v.duree);
+    const num = Number(v.duree); // duree est en MINUTES (stocké par CreerCours)
     if (isNaN(num) || num === 0) return null;
-    const m = Math.floor(num / 60);
-    const s = Math.floor(num % 60);
-    return `${m}:${s < 10 ? '0' : ''}${s}`;
+    if (num >= 60) {
+      const h = Math.floor(num / 60);
+      const m = num % 60;
+      return m > 0 ? `${h}h ${m}min` : `${h}h`;
+    }
+    return `${num} min`;
   };
 
   // ── Charger la progression de la leçon depuis la DB ──────────────────────
@@ -63,7 +92,7 @@ const LessonPlayer = () => {
     try {
       const token = localStorage.getItem('token');
       const res = await axios.get(
-        `${API}/api/progress/lesson-progress/${lessonId}?coursId=${courseId}`,
+        apiPath(`/progress/lesson-progress/${lessonId}?coursId=${courseId}`),
         { headers: { Authorization: `Bearer ${token}` } }
       );
       const { watchedVideos: wv, lessonComplete: lc, percentage: pct, lastTime: lt } = res.data;
@@ -95,7 +124,7 @@ const LessonPlayer = () => {
 
       try {
         setLoading(true);
-        const res = await axios.get(`${API}/api/lessons/${lessonId}`);
+        const res = await axios.get(apiPath(`/lessons/${lessonId}`));
         setLesson(res.data);
 
         if (res.data.videos && res.data.videos.length > 0) {
@@ -123,8 +152,8 @@ const LessonPlayer = () => {
     if (isSavingRef.current) return;
     if (!courseId || !lessonId) return;
 
-    // Contrainte sécurité : % jamais négatif ni > 100
-    const rawPct     = (current / duration) * 100;
+    // Contrainte sécurité : % jamais négatif ni > 100, et on évite NaN
+    const rawPct     = duration > 0 ? (current / duration) * 100 : 0;
     const percentage = Math.min(100, Math.max(0, rawPct));
 
     // Calcul du temps additionnel depuis le dernier heartbeat
@@ -142,7 +171,7 @@ const LessonPlayer = () => {
       const token = localStorage.getItem('token');
       // On appelle la route atomique qui fait $inc + $max en une seule opération
       const res = await axios.patch(
-        `${API}/api/progress/update-lesson`,
+        apiPath('/progress/update-lesson'),
         {
           courseId,
           lessonId,
@@ -150,7 +179,7 @@ const LessonPlayer = () => {
           lastTime: Math.floor(current),
           additionalTime       // $inc côté serveur → jamais de remplacement
         },
-        { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } }
+        { headers: { Authorization: `Bearer ${token}` } }
       );
 
       // Mettre à jour l'UI avec la valeur réelle de la DB
@@ -196,12 +225,28 @@ const LessonPlayer = () => {
   // ── Flush final quand la leçon est complète (via checkbox ou fin de vidéo) ──
   // Utilise saveVideoProgress (déjà défini) pour l'écriture atomique.
   // Pas de double appel API — juste une mise à jour d'état + dernier heartbeat.
+  const totalVideos = lesson?.videos?.length || 0;
+
   const handleLessonComplete = useCallback(async () => {
     if (progressSaved) return;
     setProgressSaved(true);
     setLessonComplete(true);
-    await saveVideoProgress(0); // additionalTime=0 (déjà comptabilisé par l'interval)
-  }, [progressSaved, saveVideoProgress]);
+    
+    if (totalVideos === 0) {
+      try {
+        const token = localStorage.getItem('token');
+        await axios.patch(
+          apiPath('/progress/update-progress'),
+          { courseId, lessonId, completee: true },
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+      } catch (err) {
+        console.warn('Erreur completion texte:', err);
+      }
+    } else {
+      await saveVideoProgress(0); // additionalTime=0 (déjà comptabilisé par l'interval)
+    }
+  }, [progressSaved, saveVideoProgress, totalVideos, courseId, lessonId]);
 
   // ── Appel API : marquer une vidéo comme vue ───────────────────────────────
   const markVideoAsWatched = useCallback(async (video) => {
@@ -213,7 +258,7 @@ const LessonPlayer = () => {
     try {
       const token = localStorage.getItem('token');
       const res = await axios.patch(
-        `${API}/api/progress/update-progress`,
+        apiPath('/progress/update-progress'),
         { courseId, lessonId, videoId: videoId.toString() },
         { headers: { Authorization: `Bearer ${token}` } }
       );
@@ -298,11 +343,10 @@ const LessonPlayer = () => {
   };
 
   const currentUrl = activeVideoUrl ? getVideoUrl(activeVideoUrl) : '';
-  const totalVideos = lesson?.videos?.length || 0;
-  const watchedCount = watchedVideos.size;
+  const actualWatchedCount = Math.min(watchedVideos.size, totalVideos);
   // Afficher le maximum entre le % DB (réel) et le calcul local (vidéos cochées)
   // Contrainte sécurité : jamais négatif ni > 100
-  const localPct    = totalVideos > 0 ? Math.round((watchedCount / totalVideos) * 100) : 0;
+  const localPct    = totalVideos > 0 ? Math.round((actualWatchedCount / totalVideos) * 100) : 0;
   const progressPct = Math.min(100, Math.max(0, Math.max(localPct, dbPercentage)));
 
   if (loading) {
@@ -406,7 +450,7 @@ const LessonPlayer = () => {
                     key={currentUrl}
                     controls
                     className="w-full h-full"
-                    src={`${API}/${currentUrl}`}
+                    src={assetUrl(currentUrl)}
                     onLoadedMetadata={(e) => {
                       const dur = e.target.duration;
                       setVideoDuration(dur);
@@ -450,120 +494,169 @@ const LessonPlayer = () => {
           <div className="space-y-6">
 
             {/* ── Bloc : Vidéos de la leçon ─────────────────────────────── */}
-            <div className="bg-white rounded-xl shadow-sm p-6 border-l-4 border-emerald-500">
+            {/* ── Onglets ──────────────────────────────────────────────── */}
+<div className="bg-white rounded-xl shadow-sm overflow-hidden border-l-4 border-emerald-500">
 
-              {/* Titre + badge quiz */}
-              <h3 className="text-lg font-bold text-gray-900 mb-3 flex items-center justify-between gap-2">
-                <span className="flex items-center gap-2">
-                  <PlayCircle className="text-emerald-600 w-5 h-5" />
-                  Vidéos de la leçon
-                </span>
-                {lesson.quiz?.questions?.length > 0 && (
-                  <span className="text-xs bg-emerald-100 text-emerald-800 px-2 py-1 rounded-md font-semibold">
-                    Quiz inclus
-                  </span>
-                )}
-              </h3>
+  {/* Tabs */}
+  <div className="flex border-b border-gray-100">
+    <button
+      onClick={() => setActiveTab('videos')}
+      className={`flex-1 flex items-center justify-center gap-2 py-3 text-sm font-semibold transition ${
+        activeTab === 'videos'
+          ? 'text-emerald-700 border-b-2 border-emerald-500 bg-emerald-50/50'
+          : 'text-gray-400 hover:text-gray-600'
+      }`}
+    >
+      <PlayCircle size={16} /> Vidéos
+    </button>
+    <button
+      onClick={() => setActiveTab('flashcards')}
+      className={`flex-1 flex items-center justify-center gap-2 py-3 text-sm font-semibold transition ${
+        activeTab === 'flashcards'
+          ? 'text-amber-600 border-b-2 border-amber-400 bg-amber-50/50'
+          : 'text-gray-400 hover:text-gray-600'
+      }`}
+    >
+      <LayoutGrid size={16} /> Flashcards
+      {flashcards && (
+        <span className="text-[10px] bg-amber-100 text-amber-700 font-bold px-1.5 py-0.5 rounded-full">
+          {flashcards.cartes.length}
+        </span>
+      )}
+    </button>
+  </div>
 
-              {/* ── Barre de progression (masquée pour admin) ──────────────────────────────── */}
-              {!isAdmin && (
-                <div className="mb-4">
-                  <div className="flex justify-between items-center mb-1.5">
-                    <span className="text-xs font-semibold text-gray-500">Progression</span>
-                    <span className="text-xs font-bold text-emerald-600">
-                      {watchedCount}/{totalVideos} vidéo{totalVideos > 1 ? 's' : ''} vue{watchedCount > 1 ? 's' : ''}
-                    </span>
-                  </div>
-                  <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
-                    <div
-                      className="bg-gradient-to-r from-emerald-500 to-teal-400 h-2 rounded-full transition-all duration-500"
-                      style={{ width: `${progressPct}%` }}
-                    />
-                  </div>
-                  <p className="text-right text-xs text-gray-400 mt-1">{progressPct}%</p>
-                </div>
-              )}
+  <div className="p-4">
 
-              {/* ── Liste des vidéos ──────────────────────────────────── */}
-              <div className="space-y-2">
-                {lesson.videos?.map((video, index) => {
-                  const videoId = getVideoId(video)?.toString();
-                  const isWatched = videoId ? watchedVideos.has(videoId) : false;
-                  const isActive = activeIndex === index && !showQuiz && !showFinished;
+    {/* ── TAB VIDÉOS ── */}
+    {activeTab === 'videos' && (
+      <>
+        <h3 className="text-sm font-bold text-gray-900 mb-3 flex items-center justify-between gap-2">
+          <span className="flex items-center gap-2">
+            <PlayCircle className="text-emerald-600 w-4 h-4" />
+            Vidéos de la leçon
+          </span>
+          {lesson.quiz?.questions?.length > 0 && (
+            <span className="text-xs bg-emerald-100 text-emerald-800 px-2 py-1 rounded-md font-semibold">
+              Quiz inclus
+            </span>
+          )}
+        </h3>
 
-                  return (
-                    <div
-                      key={index}
-                      className={`flex items-center gap-3 p-3 rounded-lg border transition-all ${
-                        isActive
-                          ? 'bg-emerald-50 border-emerald-200 ring-1 ring-emerald-500'
-                          : 'bg-white border-gray-100 hover:bg-gray-50'
-                      }`}
-                    >
-                      {/* Checkbox (masquée pour l'admin) */}
-                      {!isAdmin && (
-                        <button
-                          title={isWatched ? 'Vidéo vue' : 'Marquer comme vue'}
-                          onClick={(e) => handleCheckboxClick(e, video, index)}
-                          className={`w-6 h-6 rounded-full border-2 flex-shrink-0 flex items-center justify-center transition-all ${
-                            isWatched
-                              ? 'bg-emerald-500 border-emerald-500 shadow-sm shadow-emerald-200'
-                              : 'border-gray-300 hover:border-emerald-400 bg-white'
-                          }`}
-                        >
-                          {isWatched && <CheckCircle className="w-4 h-4 text-white" strokeWidth={3} />}
-                        </button>
-                      )}
+        {/* Barre de progression */}
+        {!isAdmin && (
+          <div className="mb-4">
+            <div className="flex justify-between items-center mb-1.5">
+              <span className="text-xs font-semibold text-gray-500">Progression</span>
+              <span className="text-xs font-bold text-emerald-600">
+                {actualWatchedCount}/{totalVideos} vidéo{totalVideos > 1 ? 's' : ''} vue{actualWatchedCount > 1 ? 's' : ''}
+              </span>
+            </div>
+            <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
+              <div
+                className="bg-gradient-to-r from-emerald-500 to-teal-400 h-2 rounded-full transition-all duration-500"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+            <p className="text-right text-xs text-gray-400 mt-1">{progressPct}%</p>
+          </div>
+        )}
 
-                      {/* Bouton lecture */}
-                      <button
-                        onClick={() => {
-                          setShowQuiz(false);
-                          setShowFinished(false);
-                          setActiveVideoUrl(video);
-                          setActiveIndex(index);
-                        }}
-                        className="flex-1 text-left"
-                      >
-                        <p className={`text-sm font-semibold leading-tight ${
-                          isActive ? 'text-emerald-900' : isWatched ? 'text-gray-500' : 'text-gray-900'
-                        }`}>
-                          {getVideoTitle(video, index)}
-                        </p>
-                        {getVideoDuration(video) ? (
-                          <p className="text-[11px] text-gray-400 font-medium flex items-center gap-1 mt-0.5">
-                            <Clock size={9} /> {getVideoDuration(video)}
-                          </p>
-                        ) : (
-                          <p className="text-[10px] text-gray-400 uppercase font-bold tracking-tighter">
-                            Vidéo MP4
-                          </p>
-                        )}
-                      </button>
-
-                      {/* Indicateur lecture en cours */}
-                      {isActive && (
-                        <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse flex-shrink-0" />
-                      )}
-                    </div>
-                  );
-                })}
-
-                {/* Bouton Quiz manuel */}
-                {lesson.quiz?.questions?.length > 0 && (
+        {/* Liste vidéos */}
+        <div className="space-y-2">
+          {lesson.videos?.map((video, index) => {
+            const videoId   = getVideoId(video)?.toString();
+            const isWatched = videoId ? watchedVideos.has(videoId) : false;
+            const isActive  = activeIndex === index && !showQuiz && !showFinished;
+            return (
+              <div
+                key={index}
+                className={`flex items-center gap-3 p-3 rounded-lg border transition-all ${
+                  isActive
+                    ? 'bg-emerald-50 border-emerald-200 ring-1 ring-emerald-500'
+                    : 'bg-white border-gray-100 hover:bg-gray-50'
+                }`}
+              >
+                {!isAdmin && (
                   <button
-                    onClick={() => { setShowQuiz(true); setShowFinished(false); }}
-                    className={`w-full mt-4 flex items-center justify-center gap-2 p-3 rounded-lg border-2 transition-all font-bold text-sm ${
-                      showQuiz
-                        ? 'bg-emerald-600 border-emerald-600 text-white'
-                        : 'bg-white border-emerald-200 text-emerald-600 hover:bg-emerald-50'
+                    title={isWatched ? 'Vidéo vue' : 'Marquer comme vue'}
+                    onClick={(e) => handleCheckboxClick(e, video, index)}
+                    className={`w-6 h-6 rounded-full border-2 flex-shrink-0 flex items-center justify-center transition-all ${
+                      isWatched
+                        ? 'bg-emerald-500 border-emerald-500 shadow-sm shadow-emerald-200'
+                        : 'border-gray-300 hover:border-emerald-400 bg-white'
                     }`}
                   >
-                    Aller au Quiz
+                    {isWatched && <CheckCircle className="w-4 h-4 text-white" strokeWidth={3} />}
                   </button>
                 )}
+                <button
+                  onClick={() => {
+                    setShowQuiz(false);
+                    setShowFinished(false);
+                    setActiveVideoUrl(video);
+                    setActiveIndex(index);
+                  }}
+                  className="flex-1 text-left"
+                >
+                  <p className={`text-sm font-semibold leading-tight ${
+                    isActive ? 'text-emerald-900' : isWatched ? 'text-gray-500' : 'text-gray-900'
+                  }`}>
+                    {getVideoTitle(video, index)}
+                  </p>
+                  {getVideoDuration(video) ? (
+                    <p className="text-[11px] text-gray-400 font-medium flex items-center gap-1 mt-0.5">
+                      <Clock size={9} /> {getVideoDuration(video)}
+                    </p>
+                  ) : (
+                    <p className="text-[10px] text-gray-400 uppercase font-bold tracking-tighter">Vidéo MP4</p>
+                  )}
+                </button>
+                {isActive && <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse flex-shrink-0" />}
               </div>
-            </div>
+            );
+          })}
+
+          {lesson.quiz?.questions?.length > 0 && (
+            <button
+              onClick={() => { setShowQuiz(true); setShowFinished(false); }}
+              className={`w-full mt-4 flex items-center justify-center gap-2 p-3 rounded-lg border-2 transition-all font-bold text-sm ${
+                showQuiz
+                  ? 'bg-emerald-600 border-emerald-600 text-white'
+                  : 'bg-white border-emerald-200 text-emerald-600 hover:bg-emerald-50'
+              }`}
+            >
+              Aller au Quiz
+            </button>
+          )}
+        </div>
+      </>
+    )}
+
+    {/* ── TAB FLASHCARDS ── */}
+    {activeTab === 'flashcards' && (
+      <div>
+        <h3 className="text-sm font-bold text-gray-900 mb-4 flex items-center gap-2">
+          <LayoutGrid size={16} className="text-amber-500" />
+          Flashcards de la leçon
+        </h3>
+        {flashLoading ? (
+          <div className="flex justify-center py-8">
+            <div className="w-8 h-8 border-4 border-amber-400 border-t-transparent rounded-full animate-spin" />
+          </div>
+        ) : flashcards ? (
+          <FlashcardPlayer cartes={flashcards.cartes} />
+        ) : (
+          <div className="flex flex-col items-center justify-center py-10 text-gray-400 gap-2">
+            <LayoutGrid size={32} />
+            <p className="text-sm text-center">Pas encore de flashcards pour cette leçon.</p>
+          </div>
+        )}
+      </div>
+    )}
+
+  </div>
+</div>
 
             {/* ── Bloc : Documents & Audio ───────────────────────────────── */}
             {(lesson.pdfPath || lesson.audioPath) && (
@@ -580,7 +673,7 @@ const LessonPlayer = () => {
                         </div>
                       </div>
                       <a
-                        href={`${API}/${lesson.pdfPath}`}
+                        href={assetUrl(lesson.pdfPath)}
                         download
                         className="text-gray-400 hover:text-emerald-600"
                       >
@@ -598,7 +691,7 @@ const LessonPlayer = () => {
                         </div>
                       </div>
                       <a
-                        href={`${API}/${lesson.audioPath}`}
+                        href={assetUrl(lesson.audioPath)}
                         download
                         className="text-gray-400 hover:text-emerald-600"
                       >

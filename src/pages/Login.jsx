@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import authService from '../services/authService';
 import toast, { Toaster } from 'react-hot-toast';
+import { GoogleLogin } from '@react-oauth/google';
+
 
 export default function Login() {
   const navigate = useNavigate();
@@ -19,6 +21,52 @@ export default function Login() {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
+  const handleGoogleSuccess = async (credentialResponse) => {
+    setLoading(true);
+    setError('');
+    try {
+      const data = await authService.googleLogin(credentialResponse.credential);
+      if (data.requiresSignup) {
+        // Rediriger vers la page pour compléter l'inscription (rôle, etc.)
+        navigate('/complete-google-signup', { state: { googleData: data.googleData } });
+      } else if (data.user && data.token) {
+        localStorage.setItem('token', data.token);
+        localStorage.setItem('user', JSON.stringify(data.user));
+
+        const rawRole = data.user?.role || '';
+        const normalizedRole = rawRole.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+        if (normalizedRole === 'etudiant' || normalizedRole === 'student') {
+          navigate('/catalogue');
+        } else if (normalizedRole === 'enseignant' || normalizedRole === 'teacher' || normalizedRole === 'professeur') {
+          navigate('/dashboard-enseignant');
+        } else if (normalizedRole === 'admin' || normalizedRole === 'administrateur') {
+          navigate('/dashboard-admin');
+        } else {
+          setError("Accès refusé : rôle inconnu.");
+        }
+      }
+    } catch (err) {
+      if (err.httpStatus === 403) {
+        if (err.accountStatus === 'pending') {
+          toast("Votre demande est en cours d'examen. Vous serez notifié(e) par email.", {
+            icon: '⏳', style: { background: '#fffbeb', border: '1px solid #fbbf24', color: '#92400e', fontWeight: '500' }, duration: 6000,
+          });
+        } else if (err.accountStatus === 'rejected') {
+          toast.error("Votre demande a été refusée par l'administration.", {
+            style: { background: '#fef2f2', border: '1px solid #fca5a5', color: '#7f1d1d', fontWeight: '500' }, duration: 6000,
+          });
+        } else {
+          toast.error("Accès refusé.");
+        }
+      } else {
+        setError(err.message || "Erreur lors de la connexion via Google.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
@@ -26,8 +74,6 @@ export default function Login() {
 
     try {
       const data = await authService.login(formData.email, formData.mot_de_passe);
-
-      console.log("Réponse du serveur login :", data);
 
       if (data.user && data.token) {
         localStorage.setItem('token', data.token);
@@ -177,6 +223,24 @@ export default function Login() {
               {error && <div className="mb-4 p-3 bg-red-50 text-red-600 rounded-xl text-sm border border-red-200">{error}</div>}
 
               <form onSubmit={handleSubmit} className="space-y-5">
+                <div className="flex justify-center mb-4">
+                  <GoogleLogin
+                    onSuccess={handleGoogleSuccess}
+                    onError={() => {
+                      setError("Échec de la connexion Google");
+                    }}
+                    text="continue_with"
+                    shape="pill"
+                    width="100%"
+                  />
+                </div>
+                
+                <div className="relative flex py-2 items-center">
+                    <div className="flex-grow border-t border-gray-200"></div>
+                    <span className="flex-shrink-0 mx-4 text-gray-400 text-sm">Ou</span>
+                    <div className="flex-grow border-t border-gray-200"></div>
+                </div>
+
                 <div className="grid grid-cols-1 gap-4">
                   <label className="block text-sm">
                     <span className="font-semibold text-gray-800">Email</span>

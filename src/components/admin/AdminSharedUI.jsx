@@ -1,5 +1,6 @@
 import React from 'react';
 import { Video, FileText, Mic, Award, AlertTriangle } from 'lucide-react';
+import { assetUrl } from '../../services/api';
 
 export const COLOR_MAP = {
   emerald: { bg: 'bg-emerald-50', text: 'text-emerald-700', icon: 'text-emerald-600', border: 'border-emerald-100' },
@@ -24,7 +25,7 @@ export const Badge = ({ children, color = 'gray' }) => {
   );
 };
 
-export const Avatar = ({ name, size = 'md', color = 'emerald' }) => {
+export const Avatar = ({ name, image, size = 'md', color = 'emerald' }) => {
   const initials = name?.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() || '?';
   const sizes = { sm: 'w-7 h-7 text-[10px]', md: 'w-9 h-9 text-xs', lg: 'w-11 h-11 text-sm' };
   const colors = {
@@ -33,6 +34,14 @@ export const Avatar = ({ name, size = 'md', color = 'emerald' }) => {
     amber: 'bg-amber-100 text-amber-700',
     sky: 'bg-sky-100 text-sky-700',
   };
+  
+  if (image) {
+    const src = assetUrl(image);
+    return (
+      <img src={src} alt={name} className={`rounded-full object-cover flex-shrink-0 ${sizes[size]}`} referrerPolicy="no-referrer" />
+    );
+  }
+
   return (
     <div className={`rounded-full flex items-center justify-center font-bold flex-shrink-0 ${sizes[size]} ${colors[color]}`}>
       {initials}

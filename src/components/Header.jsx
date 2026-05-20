@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import authService from '../services/authService';
+import NotificationBell from './NotificationBell';
 
 function getRoleFromToken() {
   try {
@@ -26,7 +27,7 @@ const Header = () => {
         <nav className="hidden md:flex space-x-8">
           <Link to="/cours" className="text-gray-600 hover:text-emerald-600">Cours</Link>
           <a href="#" className="text-gray-600 hover:text-emerald-600">Enseignants</a>
-          <a href="#" className="text-gray-600 hover:text-emerald-600">Communauté</a>
+          <Link to="/communaute" className="text-gray-600 hover:text-emerald-600">Communauté</Link>
         </nav>
         {isAuthenticated ? (
           <div className="flex items-center gap-4">
@@ -38,6 +39,7 @@ const Header = () => {
                 Mon Profil
               </Link>
             )}
+            <NotificationBell />
             <button 
               onClick={() => authService.logout()}
               className="bg-red-50 text-red-600 border border-red-200 px-4 py-2 rounded-lg hover:bg-red-100 transition duration-300 font-semibold"

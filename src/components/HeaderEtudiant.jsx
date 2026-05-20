@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Menu, X, ChevronDown, LogOut, User } from 'lucide-react';
+import NotificationBell from './NotificationBell';
+import { assetUrl } from '../services/api';
 
 const HeaderEtudiant = () => {
   const location = useLocation();
@@ -8,13 +10,22 @@ const HeaderEtudiant = () => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
-  // Vérification de sécurité
-  console.log("Header Etudiant Chargé");
+  const userString = localStorage.getItem('user');
+  const user = userString ? JSON.parse(userString) : {};
+  const userName = user.nom_complet || localStorage.getItem('userName') || 'Étudiant';
+  const userImage = user.image;
 
-  const userName = localStorage.getItem('userName') || 'Étudiant';
+  const renderUserIcon = () => {
+    if (userImage) {
+      const src = assetUrl(userImage);
+      return <img src={src} alt="Profil" className="w-5 h-5 rounded-full object-cover border border-emerald-200" referrerPolicy="no-referrer" />;
+    }
+    return <User size={16} />;
+  };
 
   const navLinks = [
     { to: '/catalogue', label: 'Catalogue' },
+    { to: '/communaute', label: 'Communauté' },
     { to: '/mes-certificats', label: 'Mes certificats' },
     { to: '/progression', label: 'Progression' },
     { to: '/correction-tajwid', label: 'Tajwid' },
@@ -55,12 +66,13 @@ const HeaderEtudiant = () => {
         </nav>
 
         {/* Account Dropdown (Desktop) */}
-        <div className="hidden md:block relative">
+        <div className="hidden md:flex items-center gap-2 relative">
+          <NotificationBell />
           <button
             onClick={() => setDropdownOpen((prev) => !prev)}
             className="flex items-center gap-2 bg-emerald-50 border border-emerald-200 text-emerald-700 px-4 py-2 rounded-lg hover:bg-emerald-100 transition duration-200 font-semibold text-sm"
           >
-            <User size={16} />
+            {renderUserIcon()}
             Mon compte
             <ChevronDown size={14} className={`transition-transform duration-200 ${dropdownOpen ? 'rotate-180' : ''}`} />
           </button>

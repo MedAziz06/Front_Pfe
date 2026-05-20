@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { quranData } from '../data/surahs';
 import { Mic, Square, Loader2, Award, AlertCircle, BookOpen } from 'lucide-react';
 import axios from 'axios';
+import { apiPath } from '../services/api';
 
 const surahs = Object.entries(quranData).map(([id, data]) => ({ id, ...data }));
 
@@ -161,8 +162,6 @@ const TajweedCorrection = () => {
         );
         if (res.data?.data?.ayahs) {
           setTajweedData(res.data.data.ayahs);
-          console.log('AYAH 1 RAW:', JSON.stringify(res.data.data.ayahs[0].text));
-  console.log('AYAH 2 RAW:', JSON.stringify(res.data.data.ayahs[1].text));
         }
       } catch (err) {
         console.error('Tajweed API error:', err);
@@ -210,7 +209,7 @@ const TajweedCorrection = () => {
     try {
       const token    = localStorage.getItem('token');
       const response = await axios.post(
-        'http://localhost:5000/api/ai/analyze-tajweed',
+        apiPath('/ai/analyze-tajweed'),
         formData,
         { headers: { 'Content-Type': 'multipart/form-data', Authorization: `Bearer ${token}` } }
       );

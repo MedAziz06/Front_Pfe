@@ -1,6 +1,7 @@
 import React from 'react';
 import { CheckCircle, BookMarked, Star, Clock, FileText, UserCheck, UserX, Loader2 } from 'lucide-react';
 import { EmptyState } from '../AdminSharedUI';
+import { assetUrl } from '../../../services/api';
 
 export default function AdminApplications({ pendingTeachers = [], onAcceptTeacher, onRejectTeacher, isLoading, error }) {
   if (isLoading) {
@@ -43,9 +44,13 @@ export default function AdminApplications({ pendingTeachers = [], onAcceptTeache
             <div className="h-1.5 bg-gradient-to-r from-amber-400 to-orange-400" />
             <div className="p-6 flex flex-col gap-4 flex-1">
               <div className="flex items-center gap-4">
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white font-bold text-lg shadow-sm flex-shrink-0">
-                  {t.nom.charAt(0)}
-                </div>
+                {t.image ? (
+                  <img src={assetUrl(t.image)} alt={t.nom} className="w-12 h-12 rounded-2xl object-cover shadow-sm flex-shrink-0 border border-emerald-100" referrerPolicy="no-referrer" />
+                ) : (
+                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white font-bold text-lg shadow-sm flex-shrink-0">
+                    {t.nom.charAt(0)}
+                  </div>
+                )}
                 <div className="min-w-0">
                   <p className="font-bold text-gray-900 truncate">{t.nom}</p>
                   <p className="text-xs text-gray-400 truncate">{t.email}</p>

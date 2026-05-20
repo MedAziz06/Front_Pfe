@@ -26,8 +26,7 @@
 
 import { useRef, useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
-
-const API = 'http://localhost:5000';
+import { apiPath } from '../services/api';
 
 export function useProgressHeartbeat(courseId, lessonId, intervalMs = 30_000) {
   // ── Références internes (pas de re-render) ───────────────────────────────
@@ -71,7 +70,7 @@ export function useProgressHeartbeat(courseId, lessonId, intervalMs = 30_000) {
     try {
       const token = localStorage.getItem('token');
       const res = await axios.patch(
-        `${API}/api/progress/update-lesson`,
+        apiPath('/progress/update-lesson'),
         {
           courseId,
           lessonId,
@@ -126,7 +125,7 @@ export function useProgressHeartbeat(courseId, lessonId, intervalMs = 30_000) {
       try {
         const token = localStorage.getItem('token');
         const res = await axios.get(
-          `${API}/api/progress/lesson-progress/${lessonId}?coursId=${courseId}`,
+          apiPath(`/progress/lesson-progress/${lessonId}?coursId=${courseId}`),
           { headers: { Authorization: `Bearer ${token}` } }
         );
         const { percentage: pct, lastTime: lt } = res.data;

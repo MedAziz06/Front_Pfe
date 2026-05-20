@@ -76,7 +76,7 @@ const QuizPlayer = ({ quizData, courseId, lessonId, onQuizComplete, isAdmin = fa
   // --- ÉCRAN DES RÉSULTATS ---
   if (showResults) {
     const percentageScore = Math.round((score / totalQuestions) * 100);
-    const isSuccess = percentageScore >= 70; // 70% pour réussir
+    const isSuccess = percentageScore >= 90; // 90% pour réussir
 
     const handleFinishQuiz = async () => {
       try {
@@ -139,12 +139,12 @@ const QuizPlayer = ({ quizData, courseId, lessonId, onQuizComplete, isAdmin = fa
           </div>
           
           <h2 className="text-3xl font-bold text-gray-800 mb-2">
-            {isSuccess ? "Félicitations !" : "Dommage, essayez encore !"}
+            {isSuccess ? "Félicitations !" : "Vous devez obtenir au moins 90% pour continuer."}
           </h2>
           <p className="text-gray-500 mb-8">Vous avez terminé le quiz : {quiz.titre}</p>
           
           <div className="flex justify-center items-center gap-4 mb-10">
-            <div className="text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-emerald-500 to-teal-400">
+            <div className={`text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r ${isSuccess ? 'from-emerald-500 to-teal-400' : 'from-red-500 to-orange-400'}`}>
               {percentageScore}%
             </div>
             <div className="text-left text-sm text-gray-400 font-medium leading-tight">
@@ -155,16 +155,22 @@ const QuizPlayer = ({ quizData, courseId, lessonId, onQuizComplete, isAdmin = fa
           <div className="flex justify-center gap-4">
             <button 
               onClick={handleRetry}
-              className="flex items-center gap-2 px-6 py-3 rounded-xl font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 transition-colors"
+              className={`flex items-center gap-2 px-6 py-3 rounded-xl font-semibold transition-all duration-200 ${
+                !isSuccess 
+                  ? 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg shadow-emerald-200 active:scale-95' 
+                  : 'bg-gray-100 hover:bg-gray-200 text-gray-600'
+              }`}
             >
               <RotateCcw size={18} /> Recommencer
             </button>
-            <button 
-              onClick={handleFinishQuiz}
-              className="flex items-center gap-2 px-6 py-3 rounded-xl font-semibold text-white bg-emerald-500 hover:bg-emerald-600 shadow-lg shadow-emerald-200 transition-all active:scale-95"
-            >
-              <CheckCircle size={18} /> Continuer le cours
-            </button>
+            {isSuccess && (
+              <button 
+                onClick={handleFinishQuiz}
+                className="flex items-center gap-2 px-6 py-3 rounded-xl font-semibold text-white bg-emerald-500 hover:bg-emerald-600 shadow-lg shadow-emerald-200 transition-all active:scale-95"
+              >
+                <CheckCircle size={18} /> Continuer le cours
+              </button>
+            )}
           </div>
         </div>
       </div>

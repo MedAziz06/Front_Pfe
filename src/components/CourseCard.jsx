@@ -1,5 +1,6 @@
 import React, { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
+import { assetUrl } from "../services/api";
 
 export default function CourseCard({ course }) {
   const navigate = useNavigate();
@@ -14,8 +15,8 @@ export default function CourseCard({ course }) {
     ? rawImagePath.startsWith("http")
       ? rawImagePath
       : normalizedImagePath.startsWith("uploads/")
-      ? `http://localhost:5000/${normalizedImagePath}`
-      : `http://localhost:5000/uploads/${normalizedImagePath}`
+      ? assetUrl(normalizedImagePath)
+      : assetUrl(`uploads/${normalizedImagePath}`)
     : "";
 
   // ✅ CORRIGÉ : "averageRating" → "rating"
@@ -88,6 +89,18 @@ export default function CourseCard({ course }) {
           <span className="bg-emerald-600 text-white text-xs px-3 py-1 rounded-full font-semibold">
             {course.niveau || "Tous niveaux"}
           </span>
+        </div>
+        {/* Badge Prix */}
+        <div className="absolute top-3 right-3">
+          {!course.prix || course.prix === 0 ? (
+            <span className="bg-green-500 text-white text-xs px-3 py-1 rounded-full font-bold shadow-md flex items-center gap-1">
+              ✓ Gratuit
+            </span>
+          ) : (
+            <span className="bg-amber-500 text-white text-xs px-3 py-1 rounded-full font-bold shadow-md flex items-center gap-1">
+              💳 {course.prix} €
+            </span>
+          )}
         </div>
       </div>
 
