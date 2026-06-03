@@ -1,20 +1,120 @@
-import React, { useState } from 'react';
-import { Search, Plus, Trash2, Pencil, X, Users, Award } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import axios from 'axios';
+import { Search, Plus, Trash2, Pencil, X, Users, Award, BookOpen, CheckSquare, Clock } from 'lucide-react';
 import { SectionHeader, Badge, Avatar, DeleteModal, EmptyState } from '../AdminSharedUI';
 
+// ── Stat Card ─────────────────────────────────────────────────────────────────
+function StatCard({ icon: Icon, label, value, sub, color = 'emerald' }) {
+  const colors = {
+    emerald: { bg: 'bg-emerald-50', icon: 'text-emerald-600', ring: 'ring-emerald-100' },
+    blue:    { bg: 'bg-blue-50',    icon: 'text-blue-600',    ring: 'ring-blue-100' },
+    violet:  { bg: 'bg-violet-50',  icon: 'text-violet-600',  ring: 'ring-violet-100' },
+    amber:   { bg: 'bg-amber-50',   icon: 'text-amber-600',   ring: 'ring-amber-100' },
+  };
+  const c = colors[color] || colors.emerald;
+  return (
+    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex items-center gap-4">
+      <div className={`w-12 h-12 rounded-2xl ${c.bg} ring-1 ${c.ring} flex items-center justify-center flex-shrink-0`}>
+        <Icon className={`w-5 h-5 ${c.icon}`} />
+      </div>
+      <div className="min-w-0">
+        <p className="text-xs text-gray-400 font-semibold uppercase tracking-wide truncate">{label}</p>
+        <p className="text-2xl font-extrabold text-gray-900 leading-tight">{value}</p>
+        {sub && <p className="text-xs text-gray-400 mt-0.5 truncate">{sub}</p>}
+      </div>
+    </div>
+  );
+}
+
+// ── Format time helper ────────────────────────────────────────────────────────
+function formatTime(seconds) {
+  if (!seconds || seconds === 0) return '0 min';
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  if (h > 0) return `${h}h ${m}min`;
+  return `${m} min`;
+}
+
+// ── Main Component ────────────────────────────────────────────────────────────
 export default function AdminStudents({ students = [], courses = [], onAddStudent, onUpdateStudent, onDeleteStudent }) {
   const [search, setSearch] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [showModal, setShowModal] = useState(false);
   const [editItem, setEditItem] = useState(null);
 
+  // Stats state
+  const [stats, setStats] = useState(null);
+  const [statsLoading, setStatsLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchStats = async () => {
+      try {
+        const token = localStorage.getItem('token');
+        const { data } = await axios.get('/api/admin/students/stats', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        setStats(data);
+      } catch (err) {
+        console.error('Erreur stats étudiants:', err);
+      } finally {
+        setStatsLoading(false);
+      }
+    };
+    fetchStats();
+  }, []);
+
   const filtered = students.filter(s =>
-    s.nom.toLowerCase().includes(search.toLowerCase()) ||
-    s.email.toLowerCase().includes(search.toLowerCase())
+    (s.nom?.toLowerCase() || '').includes(search.toLowerCase()) ||
+    (s.email?.toLowerCase() || '').includes(search.toLowerCase())
   );
 
   return (
-    <div className="px-4 sm:px-6 lg:px-8 py-8 max-w-7xl mx-auto">
+    <div className="px-4 sm:px-6 lg:px-8 py-8 max-w-7xl mx-auto space-y-6">
+
+      {/* ── Stat Cards ── */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        {statsLoading ? (
+          Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 h-24 animate-pulse">
+              <div className="flex items-center gap-4">
+                <div className="w-12 h-12 rounded-2xl bg-gray-100" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-3 bg-gray-100 rounded w-2/3" />
+                  <div className="h-6 bg-gray-100 rounded w-1/2" />
+                </div>
+              </div>
+            </div>
+          ))
+        ) : (
+          <>
+            <StatCard
+              icon={BookOpen}
+              label="Cours inscrits"
+              value={stats?.totalEnrolled ?? '—'}
+              sub="Total des inscriptions"
+              color="emerald"
+            />
+            <StatCard
+              icon={CheckSquare}
+              label="Leçons complétées"
+              value={stats ? `${stats.totalCompletedLessons} / ${stats.totalLessons}` : '—'}
+              sub={stats && stats.totalLessons > 0
+                ? `${Math.round((stats.totalCompletedLessons / stats.totalLessons) * 100)}% du contenu couvert`
+                : 'Aucune leçon'}
+              color="blue"
+            />
+            <StatCard
+              icon={Clock}
+              label="Temps total d'apprentissage"
+              value={stats ? formatTime(stats.totalTimeSpent) : '—'}
+              sub="Cumulé sur tous les étudiants"
+              color="violet"
+            />
+          </>
+        )}
+      </div>
+
+      {/* ── Table Card ── */}
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
         <SectionHeader 
           title="Gestion des Étudiants" 
@@ -38,16 +138,16 @@ export default function AdminStudents({ students = [], courses = [], onAddStuden
             <thead className="bg-gray-50 text-gray-500">
               <tr>
                 <th className="px-6 py-4 font-semibold text-xs uppercase tracking-wide text-left">Étudiant</th>
-                <th className="px-6 py-4 font-semibold text-xs uppercase tracking-wide text-left">Cours</th>
-                <th className="px-6 py-4 font-semibold text-xs uppercase tracking-wide text-left">Progression</th>
-                <th className="px-6 py-4 font-semibold text-xs uppercase tracking-wide text-left">Certificat</th>
-                <th className="px-6 py-4 font-semibold text-xs uppercase tracking-wide text-left">Inscrit le</th>
-                <th className="px-6 py-4 font-semibold text-xs uppercase tracking-wide text-left">Statut</th>
-                <th className="px-6 py-4 font-semibold text-xs uppercase tracking-wide text-right">Actions</th>
+                <th className="px-6 py-4 font-semibold text-xs uppercase tracking-wide text-center">Cours Inscrits</th>
+                <th className="px-6 py-4 font-semibold text-xs uppercase tracking-wide text-center">Leçons Complétées</th>
+                <th className="px-6 py-4 font-semibold text-xs uppercase tracking-wide text-left">Temps Passé</th>
+                <th className="px-6 py-4 font-semibold text-xs uppercase tracking-wide text-left">Date de création</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {filtered.map(s => (
+              {filtered.map(s => {
+                const perc = s.totalLecons > 0 ? Math.round((s.totalLeconsCompletees / s.totalLecons) * 100) : 0;
+                return (
                 <tr key={s.id} className="hover:bg-gray-50/60 transition-colors">
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-3">
@@ -58,44 +158,40 @@ export default function AdminStudents({ students = [], courses = [], onAddStuden
                       </div>
                     </div>
                   </td>
-                  <td className="px-6 py-4 text-gray-600">{s.cours}</td>
+                  <td className="px-6 py-4 text-center">
+                    <span className="font-bold text-gray-700 bg-gray-100 px-3 py-1 rounded-full text-xs">
+                      {s.totalCoursInscrits} cours
+                    </span>
+                  </td>
                   <td className="px-6 py-4">
-                    <div className="flex items-center gap-2">
-                      <div className="w-24 bg-gray-100 rounded-full h-1.5 overflow-hidden">
-                        <div className={`h-full rounded-full ${s.progression === 100 ? 'bg-emerald-600' : 'bg-emerald-400'}`} style={{ width: `${s.progression}%` }} />
+                    <div className="flex flex-col gap-1 items-center justify-center">
+                      <span className="text-xs font-bold text-gray-700">{s.totalLeconsCompletees} / {s.totalLecons}</span>
+                      <div className="w-20 bg-gray-100 rounded-full h-1.5 overflow-hidden">
+                        <div className={`h-full rounded-full ${perc === 100 ? 'bg-emerald-600' : 'bg-emerald-400'}`} style={{ width: `${perc}%` }} />
                       </div>
-                      <span className="text-xs font-bold text-gray-700">{s.progression}%</span>
                     </div>
                   </td>
                   <td className="px-6 py-4">
-                    {s.certificat
-                      ? <span className="inline-flex items-center gap-1 text-emerald-700 text-xs font-semibold"><Award className="w-3.5 h-3.5" /> Délivré</span>
-                      : <span className="text-gray-400 text-xs">—</span>
-                    }
+                    <div className="flex items-center gap-1.5 text-gray-600 font-semibold text-sm">
+                      <Clock className="w-4 h-4 text-gray-400" />
+                      {formatTime(s.totalTimeSpent)}
+                    </div>
                   </td>
                   <td className="px-6 py-4 text-gray-500 text-xs">{s.inscrit}</td>
-                  <td className="px-6 py-4"><Badge color={s.statut ? 'green' : 'gray'}>{s.statut ? 'Actif' : 'En pause'}</Badge></td>
-                  <td className="px-6 py-4 text-right">
-                    <div className="flex items-center justify-end gap-1.5">
-                      <button onClick={() => { setEditItem(s); setShowModal(true); }} className="p-2 text-gray-600 hover:bg-gray-100 rounded-xl transition border border-gray-100"><Pencil className="w-4 h-4" /></button>
-                      <button onClick={() => setDeleteTarget(s)} className="p-2 text-red-600 hover:bg-red-50 rounded-xl transition border border-red-100"><Trash2 className="w-4 h-4" /></button>
-                    </div>
-                  </td>
                 </tr>
-              ))}
+              )})}
             </tbody>
           </table>
           {filtered.length === 0 && <EmptyState icon={Users} title="Aucun étudiant trouvé" sub="Modifiez votre recherche." />}
         </div>
       </div>
+
+      {/* ── Modals ── */}
       {deleteTarget && (
         <DeleteModal 
           item={deleteTarget} 
           label={deleteTarget.nom} 
-          onConfirm={() => {
-            if (onDeleteStudent) onDeleteStudent(deleteTarget.id);
-            setDeleteTarget(null);
-          }} 
+          onConfirm={() => { if (onDeleteStudent) onDeleteStudent(deleteTarget.id); setDeleteTarget(null); }} 
           onClose={() => setDeleteTarget(null)} 
         />
       )}

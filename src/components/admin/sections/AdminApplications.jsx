@@ -72,10 +72,22 @@ export default function AdminApplications({ pendingTeachers = [], onAcceptTeache
               </div>
               <div className="flex-1" />
               <div className="flex flex-col gap-2 pt-3 border-t border-gray-100">
-                <button className={`flex items-center justify-center gap-2 w-full py-2.5 rounded-xl text-sm font-semibold transition ${t.cv ? 'bg-slate-100 hover:bg-slate-200 text-slate-700' : 'bg-gray-50 text-gray-300 cursor-not-allowed'}`}>
-                  <FileText className="w-4 h-4" />
-                  {t.cv ? 'Voir le CV' : 'CV non fourni'}
-                </button>
+                {t.cv ? (
+                  <a 
+                    href={assetUrl(t.cvPath)} 
+                    target="_blank" 
+                    rel="noopener noreferrer"
+                    className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl text-sm font-semibold transition bg-slate-100 hover:bg-slate-200 text-slate-700"
+                  >
+                    <FileText className="w-4 h-4" />
+                    Voir le CV
+                  </a>
+                ) : (
+                  <button disabled className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl text-sm font-semibold transition bg-gray-50 text-gray-300 cursor-not-allowed">
+                    <FileText className="w-4 h-4" />
+                    CV non fourni
+                  </button>
+                )}
                 <div className="grid grid-cols-2 gap-2">
                   <button onClick={() => onAcceptTeacher && onAcceptTeacher(t.id)} className="py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-semibold flex items-center justify-center gap-1.5 transition">
                     <UserCheck className="w-4 h-4" /> Accepter

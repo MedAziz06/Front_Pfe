@@ -23,6 +23,8 @@ import TajweedCorrection from './pages/TajweedCorrection';
 import Communaute from './pages/Communaute';
 import authService from './services/authService';
 import ReportButton from './components/ReportButton';
+import TeacherProfile from './pages/TeacherProfile';
+import LiveRoom from './pages/LiveRoom';
 
 // ─── Utilitaire : décodage du rôle depuis le JWT ───────────────────────────
 function getRoleFromToken() {
@@ -35,7 +37,6 @@ function getRoleFromToken() {
     return null;
   }
 }
-
 // ─── Protection des routes privées ─────────────────────────────────────────
 const PrivateRoute = ({ children }) => {
   const token = localStorage.getItem('token');
@@ -83,6 +84,7 @@ function AppLayout() {
           <Route path="/reset-password/:token" element={<ResetPassword />} />
           <Route path="/course/:id" element={<CourseDetails />} />
           <Route path="/correction-tajwid" element={<TajweedCorrection />} />
+          <Route path="/teacher/:id" element={<TeacherProfile />} />
           {/* --- Routes Protégées (Espace Étudiant) --- */}
           <Route
             path="/catalogue"
@@ -168,6 +170,16 @@ function AppLayout() {
                 <AdminDashboard />
               </PrivateRoute>
             }
+          />
+
+          {/* --- Live --- */}
+          <Route 
+            path="/course/:courseId/live/:roomId" 
+            element={
+              <PrivateRoute>
+                <LiveRoom />
+              </PrivateRoute>
+            } 
           />
 
           {/* --- Route 404 --- */}

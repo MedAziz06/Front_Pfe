@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import { API_URL, assetUrl } from "../services/api";
+import HadithDuJour from "../components/HadithDuJour";
 
 const G = "#0D9373";
 const GL = "#ecfdf5";
@@ -198,6 +199,7 @@ function TabCourses() {
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
   const [confirmModal, setConfirmModal] = useState(null);
+  const [liveLoading, setLiveLoading] = useState(null);
 
   useEffect(() => {
     axios.get(`${API}/courses/my-courses`, authHeader())
@@ -205,6 +207,22 @@ function TabCourses() {
       .catch(() => setCourses([]))
       .finally(() => setLoading(false));
   }, []);
+
+  async function startLiveSession(courseId) {
+    const generatedRoomId = `safoua-live-${courseId}-${Date.now()}`;
+    setLiveLoading(courseId);
+    try {
+      await axios.post(`${API}/live/start`, {
+        courseId,
+        roomId: generatedRoomId
+      }, authHeader());
+      navigate(`/course/${courseId}/live/${generatedRoomId}`);
+    } catch (error) {
+      alert("Erreur lors du lancement du live");
+    } finally {
+      setLiveLoading(null);
+    }
+  }
 
   function handleDelete(courseId) {
     setConfirmModal({
@@ -264,6 +282,27 @@ function TabCourses() {
                   {c.status === "pending" && <p style={{ fontSize: 12, color: "#b45309", fontWeight: 600, margin: "8px 0 0" }}>⏳ En attente de validation administrateur.</p>}
                 </div>
                 <div style={{ display: "flex", gap: 8, flexShrink: 0, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                  {(c.status === "approved" || c.status === "publié") && (
+                    <button
+                      onClick={() => startLiveSession(c._id)}
+                      disabled={liveLoading === c._id}
+                      style={{
+                        display: "inline-flex", alignItems: "center", gap: 6,
+                        fontSize: 12, fontWeight: 700, padding: "7px 14px", borderRadius: 8,
+                        border: "none",
+                        background: liveLoading === c._id ? "#9ca3af" : "linear-gradient(135deg,#ef4444,#dc2626)",
+                        color: "#fff", cursor: liveLoading === c._id ? "not-allowed" : "pointer",
+                        boxShadow: liveLoading === c._id ? "none" : "0 2px 8px rgba(239,68,68,0.4)",
+                        transition: "all 0.2s",
+                      }}
+                    >
+                      {liveLoading === c._id ? (
+                        <><span style={{ width: 10, height: 10, borderRadius: "50%", border: "2px solid #fff", borderTopColor: "transparent", display: "inline-block", animation: "spin 0.7s linear infinite" }} /> Lancement…</>
+                      ) : (
+                        <><span style={{ width: 8, height: 8, borderRadius: "50%", background: "#fff", display: "inline-block", boxShadow: "0 0 0 2px rgba(255,255,255,0.5)", animation: "livePulse 1.2s ease-in-out infinite" }} /> 🔴 Lancer le Live</>
+                      )}
+                    </button>
+                  )}
                   <button onClick={() => setModal({ id: c._id, title: c.titre })}
                     style={{ position: "relative", display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 600, padding: "7px 12px", borderRadius: 8, border: "1px solid #fde68a", background: "#fffbeb", color: "#92400e", cursor: "pointer" }}>
                     💬 Remarques
@@ -795,6 +834,8 @@ export default function DashboardEnseignant() {
           <span style={{ fontSize: 18, lineHeight: 1 }}>+</span> Créer un cours
         </button>
       </div>
+
+      <HadithDuJour />
 
       <div style={{ display: "flex", gap: 4, marginBottom: 24, background: "#f3f4f6", borderRadius: 12, padding: 4, width: "fit-content" }}>
         {TABS.map(t => (

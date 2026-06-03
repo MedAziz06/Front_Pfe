@@ -218,19 +218,15 @@ const StudentProgress = () => {
           </div>
         </>
       ) : (
-        /* ── VUE QUIZ & RÉSULTATS (CORRIGÉE POUR MONGOOSE) ── */
+        /* ── VUE QUIZ & RÉSULTATS ── */
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
           <h2 className="text-2xl font-bold text-gray-900 mb-6">Mes Résultats de Quiz</h2>
 
           <div className="space-y-8">
             {coursesProgress?.map((course) => {
-              // 1. Gérer les différences de nommage dues à Mongoose
               const courseLessons = course?.lessons || course?.lessonsProgress || [];
-
-              // TRÈS IMPORTANT: Les résultats de quiz peuvent être dans le cours (car c'est un document Enrollment Mongoose) ou dans le state global
               const currentQuizResults = (course?.quizResults?.length > 0 ? course.quizResults : globalQuizResults) || [];
 
-              // 2. On trouve les leçons de ce cours qui ont un résultat
               const lessonsWithQuizzes = courseLessons.filter(lesson => {
                 const lessonIdString = (lesson?.lesson_id?._id || lesson?.lesson_id || lesson?.id || lesson?._id)?.toString();
                 return currentQuizResults.some(result =>
@@ -250,48 +246,80 @@ const StudentProgress = () => {
                       lessonsWithQuizzes.map((lesson) => {
                         const lessonIdString = (lesson?.lesson_id?._id || lesson?.lesson_id || lesson?.id || lesson?._id)?.toString();
 
-                        // 3. On récupère le score (le plus récent)
                         const result = [...currentQuizResults]
                           .filter(r => (r?.lessonId?._id || r?.lessonId)?.toString() === lessonIdString)
                           .sort((a, b) => new Date(b?.completedAt || 0) - new Date(a?.completedAt || 0))[0];
 
                         if (!result) return null;
 
+                        const firstScore  = result?.firstScore ?? result?.score ?? 0;
+                        const lastScore   = result?.lastScore  ?? result?.score ?? 0;
+                        const attempts    = result?.attempts   ?? 1;
+                        const isSuccess   = lastScore >= 70;
+                        const firstSuccess = firstScore >= 70;
+
                         return (
-                          <div key={lessonIdString} className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition bg-white">
-                            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                              <div className="flex-1">
-                                <div className="flex items-center gap-3 mb-2">
-                                  <h4 className="font-semibold text-gray-900">
-                                    {lesson?.title || lesson?.lesson_id?.title || "Quiz complété"}
-                                  </h4>
-                                  {(result?.score ?? 0) >= 70 ? (
-                                    <span className="bg-green-100 text-green-700 text-xs px-2 py-1 rounded-full font-semibold">Réussi</span>
-                                  ) : (
-                                    <span className="bg-red-100 text-red-700 text-xs px-2 py-1 rounded-full font-semibold">À revoir</span>
-                                  )}
-                                </div>
-                                <div className="flex items-center gap-4 text-sm text-gray-600">
-                                  <span className="flex items-center gap-1">
-                                    <FileText size={14} /> Score: {result?.score ?? 0}/100
-                                  </span>
-                                  <span className="flex items-center gap-1">
-                                    <Clock size={14} />
-                                    {new Date(result?.completedAt || Date.now()).toLocaleDateString('fr-FR')}
-                                  </span>
-                                </div>
+                          <div key={lessonIdString} className="border border-gray-200 rounded-xl p-5 hover:shadow-md transition bg-white">
+                            {/* En-tête leçon */}
+                            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-4">
+                              <div className="flex items-center gap-3">
+                                <h4 className="font-semibold text-gray-900">
+                                  {lesson?.title || lesson?.lesson_id?.title || "Quiz complété"}
+                                </h4>
+                                {isSuccess ? (
+                                  <span className="bg-green-100 text-green-700 text-xs px-2 py-1 rounded-full font-semibold">Réussi</span>
+                                ) : (
+                                  <span className="bg-red-100 text-red-700 text-xs px-2 py-1 rounded-full font-semibold">À revoir</span>
+                                )}
+                              </div>
+                              {/* Nombre de tentatives */}
+                              <div className="flex items-center gap-1 bg-blue-50 text-blue-700 text-xs font-semibold px-3 py-1 rounded-full border border-blue-100">
+                                <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
+                                {attempts} tentative{attempts > 1 ? 's' : ''}
+                              </div>
+                            </div>
+
+                            {/* Grille des 3 scores */}
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+
+                              {/* Score 1ère tentative */}
+                              <div className="bg-amber-50 border border-amber-100 rounded-lg p-3 text-center">
+                                <p className="text-xs text-amber-600 font-medium mb-1 flex items-center justify-center gap-1">
+                                  <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" /></svg>
+                                  1ère tentative
+                                </p>
+                                <p className={`text-2xl font-bold ${firstSuccess ? 'text-emerald-600' : 'text-red-500'}`}>
+                                  {firstScore}%
+                                </p>
+                                <p className="text-xs text-gray-400 mt-1">
+                                  {result?.firstPassedAt ? new Date(result.firstPassedAt).toLocaleDateString('fr-FR') : '—'}
+                                </p>
                               </div>
 
-                              <div className="flex items-center gap-4 self-end sm:self-center">
-                                <div className="text-right">
-                                  <p className={`text-2xl font-bold ${(result?.score ?? 0) >= 70 ? 'text-emerald-600' : 'text-red-500'}`}>
-                                    {result?.score ?? 0}%
-                                  </p>
-                                  <p className="text-xs text-gray-500">Score</p>
-                                </div>
-                                <button className="px-4 py-2 border border-gray-200 rounded-lg hover:bg-gray-50 transition text-sm font-semibold">
-                                  Détails
-                                </button>
+                              {/* Nombre de répétitions */}
+                              <div className="bg-blue-50 border border-blue-100 rounded-lg p-3 text-center">
+                                <p className="text-xs text-blue-600 font-medium mb-1 flex items-center justify-center gap-1">
+                                  <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
+                                  Répétitions
+                                </p>
+                                <p className="text-2xl font-bold text-blue-700">{attempts}</p>
+                                <p className="text-xs text-gray-400 mt-1">
+                                  fois passé
+                                </p>
+                              </div>
+
+                              {/* Dernier score */}
+                              <div className={`border rounded-lg p-3 text-center ${isSuccess ? 'bg-emerald-50 border-emerald-100' : 'bg-red-50 border-red-100'}`}>
+                                <p className={`text-xs font-medium mb-1 flex items-center justify-center gap-1 ${isSuccess ? 'text-emerald-600' : 'text-red-500'}`}>
+                                  <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" /></svg>
+                                  Dernier score
+                                </p>
+                                <p className={`text-2xl font-bold ${isSuccess ? 'text-emerald-600' : 'text-red-500'}`}>
+                                  {lastScore}%
+                                </p>
+                                <p className="text-xs text-gray-400 mt-1">
+                                  {result?.completedAt ? new Date(result.completedAt).toLocaleDateString('fr-FR') : '—'}
+                                </p>
                               </div>
                             </div>
                           </div>

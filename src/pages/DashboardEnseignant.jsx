@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { MessageSquare, X, Clock, CheckCircle, XCircle, Loader2, AlertCircle } from 'lucide-react';
 import { apiPath } from '../services/api';
+import HadithDuJour from '../components/HadithDuJour';
 
 // ─── Modal Remarques Admin ────────────────────────────────────────────────────
 function RemarquesModal({ courseId, titreCours, onClose }) {
@@ -89,9 +90,7 @@ export default function DashboardEnseignant() {
   const [remarquesModal, setRemarquesModal] = useState(null); // { courseId, titre }
 
   const handleDelete = async (courseId) => {
-    const confirmed = window.confirm(
-      'Êtes-vous sûr de vouloir supprimer ce cours ?',
-    );
+    const confirmed = window.confirm('Êtes-vous sûr de vouloir supprimer ce cours ?');
     if (!confirmed) return;
 
     try {
@@ -131,13 +130,13 @@ export default function DashboardEnseignant() {
           ? data.courses
           : [];
         setCourses(normalizedCourses);
-    } catch (err) {
-      if (typeof err?.response?.data === 'string' && err.response.data.trim().toLowerCase().startsWith('<!doctype html')) {
-        console.error("Erreur de routage: Le frontend a répondu à la place du backend.");
-      }
-      setError("Impossible de charger vos cours pour le moment.");
-      setCourses([]);
-    } finally {
+      } catch (err) {
+        if (typeof err?.response?.data === 'string' && err.response.data.trim().toLowerCase().startsWith('<!doctype html')) {
+          console.error("Erreur de routage: Le frontend a répondu à la place du backend.");
+        }
+        setError("Impossible de charger vos cours pour le moment.");
+        setCourses([]);
+      } finally {
         setLoading(false);
       }
     };
@@ -195,7 +194,7 @@ export default function DashboardEnseignant() {
           onClose={() => setRemarquesModal(null)}
         />
       )}
-      
+
       {/* En-tête de la page */}
       <div className="flex items-center justify-between mb-6">
         <h2 className="text-3xl font-bold text-gray-900">Espace Enseignant</h2>
@@ -211,6 +210,9 @@ export default function DashboardEnseignant() {
           Créer un cours
         </button>
       </div>
+
+      {/* ── HADITH DU JOUR (Modal) ── */}
+      <HadithDuJour />
 
       {/* Onglets */}
       <div className="flex items-center gap-4 mb-6">
@@ -316,13 +318,13 @@ export default function DashboardEnseignant() {
                           return (
                             <button
                               type="button"
-                              onClick={(e) => { 
-                                e.stopPropagation(); 
-                                setRemarquesModal({ courseId: course._id, titre: course.titre }); 
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setRemarquesModal({ courseId: course._id, titre: course.titre });
                                 // Marquer localement comme lu
-                                setCourses(prev => prev.map(c => 
-                                  c._id === course._id && c.remarques 
-                                    ? { ...c, remarques: c.remarques.map(r => ({ ...r, lu: true })) } 
+                                setCourses(prev => prev.map(c =>
+                                  c._id === course._id && c.remarques
+                                    ? { ...c, remarques: c.remarques.map(r => ({ ...r, lu: true })) }
                                     : c
                                 ));
                               }}
@@ -378,18 +380,7 @@ export default function DashboardEnseignant() {
             {/* Total Students */}
             <div className="rounded-2xl border border-gray-100 shadow-sm p-5 flex items-center gap-4">
               <div className="h-12 w-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="24"
-                  height="24"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="w-6 h-6"
-                >
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-6 h-6">
                   <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
                   <circle cx="9" cy="7" r="4"></circle>
                   <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
@@ -407,18 +398,7 @@ export default function DashboardEnseignant() {
             {/* Revenus Totaux */}
             <div className="rounded-2xl border border-gray-100 shadow-sm p-5 flex items-center gap-4">
               <div className="h-12 w-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="24"
-                  height="24"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="w-6 h-6"
-                >
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-6 h-6">
                   <path d="M4 10h16"></path>
                   <path d="M4 14h16"></path>
                   <path d="M8 6h8"></path>
@@ -436,18 +416,7 @@ export default function DashboardEnseignant() {
             {/* Average Rating */}
             <div className="rounded-2xl border border-gray-100 shadow-sm p-5 flex items-center gap-4">
               <div className="h-12 w-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="24"
-                  height="24"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="w-6 h-6"
-                >
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-6 h-6">
                   <polygon points="12 2 15 9 22 9 17 14 19 21 12 17 5 21 7 14 2 9 9 9 12 2"></polygon>
                 </svg>
               </div>

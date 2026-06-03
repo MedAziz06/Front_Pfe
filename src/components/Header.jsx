@@ -1,23 +1,15 @@
 import React from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { UserCircle } from 'lucide-react';
 import authService from '../services/authService';
 import NotificationBell from './NotificationBell';
 
-function getRoleFromToken() {
-  try {
-    const token = localStorage.getItem('token');
-    if (!token) return null;
-    const payload = JSON.parse(atob(token.split('.')[1]));
-    return payload.role || null;
-  } catch {
-    return null;
-  }
-}
-
 const Header = () => {
-  const navigate = useNavigate();
   const isAuthenticated = !!localStorage.getItem('token');
-  const role = getRoleFromToken();
+  const currentUser = authService.getCurrentUser();
+  const role = currentUser?.role || null;
+  const userId = currentUser?._id || null;
+
   return (
     <header className="bg-white shadow-md border-t-4 border-emerald-600">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center">
@@ -40,7 +32,7 @@ const Header = () => {
               </Link>
             )}
             <NotificationBell />
-            <button 
+            <button
               onClick={() => authService.logout()}
               className="bg-red-50 text-red-600 border border-red-200 px-4 py-2 rounded-lg hover:bg-red-100 transition duration-300 font-semibold"
             >

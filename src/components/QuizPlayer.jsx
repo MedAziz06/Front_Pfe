@@ -1,9 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { CheckCircle, XCircle, ArrowRight, Trophy, RotateCcw } from 'lucide-react';
 
 const QuizPlayer = ({ quizData, courseId, lessonId, onQuizComplete, isAdmin = false }) => {
-  // Données de test (à remplacer par les props de MongoDB plus tard)
   const defaultQuiz = {
     titre: "Test de validation : Les Bases",
     questions: [
@@ -26,27 +25,57 @@ const QuizPlayer = ({ quizData, courseId, lessonId, onQuizComplete, isAdmin = fa
   };
 
   const quiz = quizData || defaultQuiz;
-  
+
+  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
+  const [selectedOption, setSelectedOption]             = useState(null);
+  const [score, setScore]                               = useState(0);
+  const [showResults, setShowResults]                   = useState(false);
+
+  // Ref pour éviter la double-sauvegarde en mode strict React
+  const savedRef = useRef(false);
+
+  const totalQuestions    = quiz?.questions?.length || 0;
+  const currentQuestion   = quiz?.questions?.[currentQuestionIndex];
+  const progressPercentage = totalQuestions > 0 ? (currentQuestionIndex / totalQuestions) * 100 : 0;
+  const percentageScore   = totalQuestions > 0 ? Math.round((score / totalQuestions) * 100) : 0;
+  const isSuccess         = percentageScore >= 90;
+
+  // ── Sauvegarde automatique à chaque fin de tentative ──────────────────────
+  useEffect(() => {
+    if (!showResults) {
+      savedRef.current = false; // reset pour la prochaine tentative
+      return;
+    }
+    if (savedRef.current) return;  // déjà sauvegardé pour cette tentative
+    if (!courseId || !lessonId || isAdmin) return;
+
+    savedRef.current = true;
+
+    const token = localStorage.getItem('token');
+    axios.post(
+      'http://localhost:5000/api/progress/save-quiz-result',
+      {
+        coursId: courseId,
+        lessonId,
+        quizId: quiz?._id || undefined,
+        score: percentageScore,
+        total: totalQuestions
+      },
+      { headers: { Authorization: `Bearer ${token}` } }
+    )
+      .then(() => console.log('✅ Tentative sauvegardée :', percentageScore, '%'))
+      .catch(err => console.error('Erreur sauvegarde tentative:', err.response?.data || err.message));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showResults]);
+
+  // ─────────────────────────────────────────────────────────────────────────
   if (!quiz || !quiz.questions) {
     return <p className="text-center mt-10 text-gray-500">Chargement du quiz...</p>;
   }
 
-  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
-  const [selectedOption, setSelectedOption] = useState(null);
-  const [score, setScore] = useState(0);
-  const [showResults, setShowResults] = useState(false);
-
-  const totalQuestions = quiz.questions.length;
-  const currentQuestion = quiz.questions[currentQuestionIndex];
-  const progressPercentage = totalQuestions > 0 ? ((currentQuestionIndex) / totalQuestions) * 100 : 0;
-
-  const handleOptionClick = (index) => {
-    setSelectedOption(index);
-  };
+  const handleOptionClick = (index) => setSelectedOption(index);
 
   const handleNextQuestion = () => {
-    // Calcul du score
-    // Vérification : La bonne réponse peut être reponseCorrecte ou via le tableau reponses
     let isCorrect = false;
     if (selectedOption === currentQuestion.reponseCorrecte) {
       isCorrect = true;
@@ -54,14 +83,14 @@ const QuizPlayer = ({ quizData, courseId, lessonId, onQuizComplete, isAdmin = fa
       isCorrect = true;
     }
 
-    if (isCorrect) {
-      setScore(score + 1);
-    }
+    const newScore = isCorrect ? score + 1 : score;
 
     if (currentQuestionIndex + 1 < totalQuestions) {
+      if (isCorrect) setScore(newScore);
       setCurrentQuestionIndex(currentQuestionIndex + 1);
       setSelectedOption(null);
     } else {
+      if (isCorrect) setScore(newScore);
       setShowResults(true);
     }
   };
@@ -73,53 +102,23 @@ const QuizPlayer = ({ quizData, courseId, lessonId, onQuizComplete, isAdmin = fa
     setShowResults(false);
   };
 
-  // --- ÉCRAN DES RÉSULTATS ---
+  // ── ÉCRAN DES RÉSULTATS ────────────────────────────────────────────────────
   if (showResults) {
-    const percentageScore = Math.round((score / totalQuestions) * 100);
-    const isSuccess = percentageScore >= 90; // 90% pour réussir
-
     const handleFinishQuiz = async () => {
       try {
         const token = localStorage.getItem('token');
-
         if (courseId && lessonId && !isAdmin) {
-          // ✅ 1. Mise à jour progression leçon (route existante)
           await axios.patch(
             'http://localhost:5000/api/progress/update',
             { courseId, lessonId, quizScore: percentageScore },
             { headers: { Authorization: `Bearer ${token}` } }
           );
-
-          // ✅ 2. Persistance du résultat quiz dans l'enrollment (nouvelle route)
-          await axios.post(
-            'http://localhost:5000/api/progress/save-quiz-result',
-            {
-              coursId: courseId,
-              lessonId,
-              quizId: quiz?._id || undefined,
-              score: percentageScore,
-              total: totalQuestions
-            },
-            { headers: { Authorization: `Bearer ${token}` } }
-          );
-
-          console.log('✅ Score quiz sauvegardé :', score, '/', totalQuestions, '(', percentageScore, '%)');
-        } else if (!isAdmin) {
-          console.warn('⚠️ courseId ou lessonId manquant, progression non sauvegardée.');
-        } else {
-          console.log('ℹ️ Mode Admin : Score du quiz ignoré (non sauvegardé).');
+          console.log('✅ Progression leçon mise à jour.');
         }
-
-        // Notifier le composant parent (LessonPlayer)
-        if (onQuizComplete) {
-          onQuizComplete(percentageScore, isSuccess);
-        }
+        if (onQuizComplete) onQuizComplete(percentageScore, isSuccess);
       } catch (err) {
-        console.error('Erreur sauvegarde quiz:', err.response?.data || err.message);
-        // On appelle quand même le callback même si l'API a échoué
-        if (onQuizComplete) {
-          onQuizComplete(percentageScore, isSuccess);
-        }
+        console.error('Erreur finalisation quiz:', err.response?.data || err.message);
+        if (onQuizComplete) onQuizComplete(percentageScore, isSuccess);
       }
     };
 
@@ -137,34 +136,34 @@ const QuizPlayer = ({ quizData, courseId, lessonId, onQuizComplete, isAdmin = fa
               </div>
             )}
           </div>
-          
+
           <h2 className="text-3xl font-bold text-gray-800 mb-2">
             {isSuccess ? "Félicitations !" : "Vous devez obtenir au moins 90% pour continuer."}
           </h2>
           <p className="text-gray-500 mb-8">Vous avez terminé le quiz : {quiz.titre}</p>
-          
+
           <div className="flex justify-center items-center gap-4 mb-10">
             <div className={`text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r ${isSuccess ? 'from-emerald-500 to-teal-400' : 'from-red-500 to-orange-400'}`}>
               {percentageScore}%
             </div>
             <div className="text-left text-sm text-gray-400 font-medium leading-tight">
-              de bonnes<br/>réponses
+              de bonnes<br />réponses
             </div>
           </div>
 
           <div className="flex justify-center gap-4">
-            <button 
+            <button
               onClick={handleRetry}
               className={`flex items-center gap-2 px-6 py-3 rounded-xl font-semibold transition-all duration-200 ${
-                !isSuccess 
-                  ? 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg shadow-emerald-200 active:scale-95' 
+                !isSuccess
+                  ? 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg shadow-emerald-200 active:scale-95'
                   : 'bg-gray-100 hover:bg-gray-200 text-gray-600'
               }`}
             >
               <RotateCcw size={18} /> Recommencer
             </button>
             {isSuccess && (
-              <button 
+              <button
                 onClick={handleFinishQuiz}
                 className="flex items-center gap-2 px-6 py-3 rounded-xl font-semibold text-white bg-emerald-500 hover:bg-emerald-600 shadow-lg shadow-emerald-200 transition-all active:scale-95"
               >
@@ -177,7 +176,7 @@ const QuizPlayer = ({ quizData, courseId, lessonId, onQuizComplete, isAdmin = fa
     );
   }
 
-  // --- ÉCRAN DU QUIZ ---
+  // ── ÉCRAN DU QUIZ ──────────────────────────────────────────────────────────
   return (
     <div className="max-w-2xl mx-auto mt-10 bg-white rounded-3xl shadow-xl overflow-hidden border border-gray-100">
       {/* HEADER & BARRE DE PROGRESSION */}
@@ -192,10 +191,10 @@ const QuizPlayer = ({ quizData, courseId, lessonId, onQuizComplete, isAdmin = fa
           </span>
         </div>
         <div className="w-full bg-gray-200 rounded-full h-2.5 overflow-hidden">
-          <div 
+          <div
             className="bg-emerald-500 h-2.5 rounded-full transition-all duration-500 ease-out"
             style={{ width: `${progressPercentage}%` }}
-          ></div>
+          />
         </div>
       </div>
 
@@ -219,15 +218,15 @@ const QuizPlayer = ({ quizData, courseId, lessonId, onQuizComplete, isAdmin = fa
                       key={index}
                       onClick={() => handleOptionClick(index)}
                       className={`w-full flex items-center p-4 rounded-xl border-2 text-left transition-all duration-200 ${
-                        isSelected 
-                          ? 'border-emerald-500 bg-emerald-50 text-emerald-800 ring-4 ring-emerald-50' 
+                        isSelected
+                          ? 'border-emerald-500 bg-emerald-50 text-emerald-800 ring-4 ring-emerald-50'
                           : 'border-gray-100 bg-white text-gray-600 hover:border-emerald-200 hover:bg-gray-50'
                       }`}
                     >
                       <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center mr-4 flex-shrink-0 transition-colors ${
                         isSelected ? 'border-emerald-500 bg-emerald-500' : 'border-gray-300'
                       }`}>
-                        {isSelected && <div className="w-2 h-2 bg-white rounded-full"></div>}
+                        {isSelected && <div className="w-2 h-2 bg-white rounded-full" />}
                       </div>
                       <span className="text-[15px] font-medium">{optionTexte}</span>
                     </button>

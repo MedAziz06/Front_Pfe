@@ -5,6 +5,8 @@ import CourseCard from "../components/CourseCard";
 import authService from "../services/authService";
 import ChatbotWidget from '../components/ChatbotWidget';
 import { apiPath } from "../services/api";
+import HadithDuJour from "../components/HadithDuJour";
+
 export default function Catalogue() {
   const navigate = useNavigate();
   const [courses, setCourses] = useState([]);
@@ -67,7 +69,6 @@ export default function Catalogue() {
     setAuthChecking(false);
   }, [navigate]);
 
-
   // Récupération des cours depuis le backend
   useEffect(() => {
     if (authChecking) return;
@@ -81,7 +82,6 @@ export default function Catalogue() {
             Accept: 'application/json',
           },
         });
-        // Ajuste selon la structure de ta réponse (res.data.courses ou res.data)
         const data = res.data.courses || res.data;
         setCourses(Array.isArray(data) ? data : []);
       } catch (err) {
@@ -153,6 +153,11 @@ export default function Catalogue() {
       {/* CONTENU PRINCIPAL */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <h2 className="text-3xl font-bold text-gray-900 mb-6">Catalogue des cours</h2>
+
+        {/* HADITH DU JOUR */}
+        <div className="mb-8">
+          <HadithDuJour />
+        </div>
 
         {/* FILTRES */}
         <div className="bg-white rounded-xl shadow-sm p-6 mb-6">
@@ -227,8 +232,7 @@ export default function Catalogue() {
         )}
       </div>
       {/* 🌟 LE CHATBOT EST ICI : Il sera donc visible sur TOUTES les pages de ce Layout */}
-            <ChatbotWidget />
-
+      <ChatbotWidget />
     </div>
   );
 }

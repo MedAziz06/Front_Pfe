@@ -1473,7 +1473,7 @@ const deleteCarte = (leconId, carteIndex) => {
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {/* Génération IA — uniquement si ID MongoDB réel */}
-          {leconMongoId && (
+
             <button
               type="button"
               disabled={isGenerating}
@@ -1485,7 +1485,7 @@ const deleteCarte = (leconId, carteIndex) => {
                 : <><Sparkles size={12} /> {hasCards ? 'Regénérer IA' : 'Générer IA'}</>
               }
             </button>
-          )}
+
           {/* Création manuelle — toujours disponible */}
           {!hasCards && (
             <button

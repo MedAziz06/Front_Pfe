@@ -560,13 +560,30 @@ export default function CourseDetails() {
 
           <div className="p-6">
             <div className="flex items-start justify-between mb-4 flex-wrap gap-4">
-              <div>
-                <h2 className="text-3xl font-bold text-gray-900 mb-2">{course?.titre}</h2>
-                <p className="text-gray-600">
-                  Par {course?.enseignant
-                    ? `${course.enseignant.firstName || ''} ${course.enseignant.lastName || ''}`
-                    : "L'instructeur"}
-                </p>
+              <div className="flex items-center gap-4">
+                {course?.enseignant && (
+                  <img
+                    src={course.enseignant.image ? assetUrl(course.enseignant.image) : `https://ui-avatars.com/api/?name=${encodeURIComponent(course.enseignant.nom || course.enseignant.firstName || 'User')}&background=10b981&color=fff`}
+                    alt={course.enseignant.nom || course.enseignant.firstName}
+                    className="w-12 h-12 rounded-full object-cover border-2 border-emerald-100 cursor-pointer hover:border-emerald-500 transition-colors shadow-sm"
+                    onClick={() => navigate(`/teacher/${course.enseignant._id || course.enseignant_id}`)}
+                  />
+                )}
+                <div>
+                  <h2 className="text-3xl font-bold text-gray-900 mb-1">{course?.titre}</h2>
+                  <p className="text-gray-600 flex items-center gap-1">
+                    Par {course?.enseignant ? (
+                      <span 
+                        className="font-medium text-emerald-600 cursor-pointer hover:underline"
+                        onClick={() => navigate(`/teacher/${course.enseignant._id || course.enseignant_id}`)}
+                      >
+                        {course.enseignant.nom || `${course.enseignant.firstName || ''} ${course.enseignant.lastName || ''}`.trim()}
+                      </span>
+                    ) : (
+                      "L'instructeur"
+                    )}
+                  </p>
+                </div>
               </div>
               {/* Note globale cliquable → onglet avis */}
               <button

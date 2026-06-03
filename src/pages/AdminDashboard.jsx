@@ -15,6 +15,7 @@ import AdminQuizzes from '../components/admin/sections/AdminQuizzes';
 import AdminCertificates from '../components/admin/sections/AdminCertificates';
 import AdminChat from '../components/admin/sections/AdminChat';
 import AdminReports from '../components/admin/sections/AdminReports';
+import HadithDuJour from '../components/HadithDuJour';
 
 // Importer les mocks au lieu d'avoir tout en dur dans ce fichier
 import {
@@ -143,6 +144,35 @@ export default function AdminDashboard() {
     fetchCourses();
   }, []);
 
+  useEffect(() => {
+    const fetchStudents = async () => {
+      try {
+        const token = localStorage.getItem('token');
+        const { data } = await axios.get('/api/admin/students', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        
+        const mappedStudents = data.students.map(s => ({
+          id: s._id,
+          nom: s.nom,
+          email: s.email,
+          totalCoursInscrits: s.totalCoursInscrits || 0,
+          totalLeconsCompletees: s.totalLeconsCompletees || 0,
+          totalLecons: s.totalLecons || 0,
+          totalTimeSpent: s.totalTimeSpent || 0,
+          inscrit: s.inscrit,
+          statut: s.isActive,
+          // Adding dummy defaults for missing fields used elsewhere if needed, but not needed in new table
+        }));
+        
+        setStudents(mappedStudents);
+      } catch (err) {
+        console.error('Erreur lors du chargement des étudiants.', err);
+      }
+    };
+    fetchStudents();
+  }, []);
+
   // ─────────────────────────────────────────────
   // HANDLERS GLOBAUX : Exemples de fonctions gérant la mutation côté parent
   // ─────────────────────────────────────────────
@@ -223,15 +253,20 @@ export default function AdminDashboard() {
     switch (activeTab) {
       case 'dashboard':
         return (
-          <AdminOverview
-            overviewStats={overviewStats}
-            overviewLoading={overviewLoading}
-            selectedMonth={selectedMonth}
-            onMonthChange={setSelectedMonth}
-            topCourses={[...courses].sort((a, b) => b.etudiants - a.etudiants).slice(0, 4)}
-            recentStudents={students.slice(0, 5)}
-            pendingTeachers={pendingTeachers}
-          />
+          <div>
+            <div className="px-6 pt-6 pb-2">
+              <HadithDuJour />
+            </div>
+            <AdminOverview
+              overviewStats={overviewStats}
+              overviewLoading={overviewLoading}
+              selectedMonth={selectedMonth}
+              onMonthChange={setSelectedMonth}
+              topCourses={[...courses].sort((a, b) => b.etudiants - a.etudiants).slice(0, 4)}
+              recentStudents={students.slice(0, 5)}
+              pendingTeachers={pendingTeachers}
+            />
+          </div>
         );
       case 'cours':
         return (

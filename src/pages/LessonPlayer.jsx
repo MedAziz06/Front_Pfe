@@ -3,7 +3,7 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import {
   ArrowLeft, Play, Download, FileText, Headphones,
-  CheckCircle, PlayCircle, Clock, PartyPopper, Award
+  CheckCircle, PlayCircle, Clock, PartyPopper, Award, ChevronRight
 } from 'lucide-react';
 import QuizPlayer from '../components/QuizPlayer';
 import ChatbotWidget from '../components/ChatbotWidget';
@@ -26,6 +26,7 @@ const LessonPlayer = () => {
   const [activeVideoUrl, setActiveVideoUrl] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [courseLessons, setCourseLessons] = useState([]);
 
   // ── États de progression ─────────────────────────────────────────────────
   const [watchedVideos, setWatchedVideos] = useState(new Set()); // Set de videoId strings
@@ -60,6 +61,21 @@ useEffect(() => {
   };
   fetchFlashcards();
 }, [lessonId]);
+
+useEffect(() => {
+  if (!courseId) return;
+  const fetchCourseLessons = async () => {
+    try {
+      const token = localStorage.getItem('token');
+      const config = { headers: token ? { Authorization: `Bearer ${token}` } : {} };
+      const res = await axios.get(apiPath(`/courses/${courseId}/lessons`), config);
+      setCourseLessons(res.data.lessons || []);
+    } catch (err) {
+      console.error("Erreur chargement liste leçons:", err);
+    }
+  };
+  fetchCourseLessons();
+}, [courseId]);
   // ── Refs heartbeat ───────────────────────────────────────────────────────
   const currentTimeRef   = useRef(0);    // position courante en secondes (sans re-render)
   const durationRef      = useRef(0);    // durée totale en secondes
@@ -418,6 +434,19 @@ useEffect(() => {
                           if (isSuccess && !isAdmin) {
                             setProgressSaved(true);
                           }
+                          if (isSuccess) {
+                            if (courseLessons.length > 0) {
+                              const currentIndex = courseLessons.findIndex(l => l._id === lessonId);
+                              if (currentIndex >= 0 && currentIndex < courseLessons.length - 1) {
+                                const nextLessonId = courseLessons[currentIndex + 1]._id;
+                                navigate(`/cours/${courseId}/lecon/${nextLessonId}`);
+                              } else {
+                                navigate(`/cours/${courseId}`);
+                              }
+                            } else {
+                              navigate(`/cours/${courseId}`);
+                            }
+                          }
                         }}
                       />
                   </div>
@@ -437,10 +466,26 @@ useEffect(() => {
                       </p>
                     </div>
                     <button
-                      onClick={() => navigate(-1)}
+                      onClick={() => {
+                        if (courseLessons.length > 0) {
+                          const currentIndex = courseLessons.findIndex(l => l._id === lessonId);
+                          if (currentIndex >= 0 && currentIndex < courseLessons.length - 1) {
+                            const nextLessonId = courseLessons[currentIndex + 1]._id;
+                            navigate(`/cours/${courseId}/lecon/${nextLessonId}`);
+                          } else {
+                            navigate(`/cours/${courseId}`);
+                          }
+                        } else {
+                          navigate(`/cours/${courseId}`);
+                        }
+                      }}
                       className="flex items-center gap-2 px-6 py-3 rounded-xl bg-emerald-600 text-white font-bold shadow-lg shadow-emerald-200 hover:bg-emerald-700 transition-all active:scale-95"
                     >
-                      <ArrowLeft className="w-4 h-4" /> Retour au cours
+                      {courseLessons.length > 0 && courseLessons.findIndex(l => l._id === lessonId) < courseLessons.length - 1 ? (
+                        <>Leçon suivante <ChevronRight className="w-4 h-4" /></>
+                      ) : (
+                        <><ArrowLeft className="w-4 h-4" /> Retour au cours</>
+                      )}
                     </button>
                   </div>
 
